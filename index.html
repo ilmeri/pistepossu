@@ -271,7 +271,7 @@ function render(){
   if(!P||ui.tab==='mine')celebrate(m);
 }
 function view(m){switch(ui.tab){
-  case'tasks':return hero(m)+dayView(m,false);case'extra':return extraView(m);case'goals':return goalsView(m);case'history':return historyView(m);
+  case'tasks':return hero(m)+dayView(m,false)+notifCard(m);case'extra':return extraView(m);case'goals':return goalsView(m);case'history':return historyView(m);
   case'mine':return hero(m)+dayView(m,false)+extraView(m,true)+goalsView(m,true);
   case'review':return reviewView();case'family':return familyView();case'money':return moneyView();
   case'tasks-admin':return tasksAdmin();case'rewards-admin':return rewardsAdmin();case'settings':return settingsView()}return''}
@@ -377,7 +377,7 @@ function tasksAdmin(){const g=[['Kotityöt (lapset)',t=>t.kind==='chore'&&t.who.
 function rewardsAdmin(){return `<div class="sec"><h2>Palkinnot ja säästötavoitteet</h2><button class="btn" data-a="editReward">+ Uusi</button></div>
   <div class="list">${S.rewards.map(r=>`<div class="row"><span class="ico">${esc(r.emoji)}</span><div class="grow"><div class="ttl">${esc(r.title)}</div><div class="sub">${num(r.cost)} pistettä (${eur(r.cost)})${r.repeat?' · toistuva':''}${(r.reqs||[]).filter(q=>T(q.t)).map(q=>` · ${q.n}× ${esc(T(q.t).title)}`).join('')}</div><div class="chips">${r.who.map(id=>M(id)).filter(Boolean).map(m=>{const s=rewardState(r,m.id);return `<span class="chip ${s.done?'ok':''}">${esc(m.emoji)} ${Math.min(100,Math.round(s.b/r.cost*100))} %</span>`}).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editReward" data-id="${esc(r.id)}">Muokkaa</button></div></div>`).join('')||'<div class="empty">Ei palkintoja.</div>'}</div>`}
 
-function settingsView(){return `<div class="sec"><h2>Perhe</h2><button class="btn" data-a="editMember">+ Lisää jäsen</button></div>
+function settingsView(){return notifCard(me())+`<div class="sec"><h2>Perhe</h2><button class="btn" data-a="editMember">+ Lisää jäsen</button></div>
   <div class="list">${S.members.map(m=>`<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(m.name)}</div><div class="sub">${m.role==='parent'?'Aikuinen':'Lapsi'} · ${num(balance(m.id))} pistettä</div></div><button class="btn sm ghost" data-a="editMember" data-id="${esc(m.id)}">Muokkaa</button></div>`).join('')}</div>
   <h2>Asetukset</h2><form class="card" data-f="settings">
   <label class="f">Perheen nimi<input type="text" name="family" value="${esc(S.settings.family)}"></label>
@@ -397,8 +397,44 @@ let tt;function toast(s){let el=$('.toast');if(!el){el=document.createElement('d
 function confetti(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const c=$('#cf'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;
   const cols=['#ff6b3d','#ffc23d','#16a06f','#2f6fe4','#d6409f'];const ps=Array.from({length:120},()=>({x:innerWidth/2,y:innerHeight*.35,vx:(Math.random()-.5)*14,vy:-Math.random()*13-4,r:Math.random()*6+4,c:cols[Math.random()*5|0],a:Math.random()*6}));let f=0;
   (function step(){x.clearRect(0,0,c.width,c.height);for(const p of ps){p.x+=p.vx;p.y+=p.vy;p.vy+=.45;p.vx*=.99;p.a+=.2;x.fillStyle=p.c;x.save();x.translate(p.x,p.y);x.rotate(p.a);x.fillRect(-p.r/2,-p.r/4,p.r,p.r/2);x.restore()}if(++f<110)requestAnimationFrame(step);else x.clearRect(0,0,c.width,c.height)})()}
+/* ---------- äänet ---------- */
+let AC=null;const soundOn=()=>LS('pp-sound')!=='0';
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return null}}if(AC.state==='suspended')AC.resume().catch(()=>{});return AC}
+addEventListener('pointerdown',()=>{if(soundOn())ac()},{passive:true});
+function tone(c,t,f,d,type,v,f2){const o=c.createOscillator(),g=c.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(c.destination);o.start(t);o.stop(t+d+.05)}
+function noise(c,t,d,v,hp){const n=Math.floor(c.sampleRate*d),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);const src=c.createBufferSource(),fl=c.createBiquadFilter(),g=c.createGain();src.buffer=b;fl.type='highpass';fl.frequency.value=hp;g.gain.value=v;src.connect(fl).connect(g).connect(c.destination);src.start(t)}
+function sfx(kind){if(!soundOn())return;const c=ac();if(!c)return;const t=c.currentTime+.03;
+  if(kind==='cash'){noise(c,t,.07,.35,1200);tone(c,t,180,.09,'square',.08,70);noise(c,t+.09,.05,.25,2500);
+    const b=t+.16;[[2637,.16],[3520,.09],[5274,.05]].forEach(([f,v])=>{tone(c,b,f,1.2,'sine',v);tone(c,b,f*2.76,.35,'sine',v*.25)});
+    tone(c,b+.11,3136,.9,'sine',.1);for(let i=0;i<7;i++)tone(c,b+.3+i*.055+Math.random()*.025,3500+Math.random()*2500,.07,'triangle',.035)}
+  else if(kind==='minus'){tone(c,t,392,.22,'triangle',.22,370);tone(c,t+.24,311,.55,'triangle',.22,247)}
+  else if(kind==='pop'){tone(c,t,520,.14,'sine',.22,1100);tone(c,t+.07,1040,.12,'sine',.1,1600)}}
+
+/* ---------- push-ilmoitukset ---------- */
+const pushSupported=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+const pushState=()=>{try{const o=JSON.parse(LS('pp-push')||'null');return o&&o.fam===fam&&typeof Notification!=='undefined'&&Notification.permission==='granted'?o:null}catch(e){return null}};
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function enablePush(mid){try{
+  const perm=await Notification.requestPermission();if(perm!=='granted'){toast('Ilmoitukset on estetty. Salli ne puhelimen asetuksista.');return}
+  const reg=await navigator.serviceWorker.ready;const{publicKey}=await(await fetch('/api/push')).json();
+  let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(publicKey)});
+  const r=await fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'subscribe',family:fam,member:mid,sub})});if(!r.ok)throw new Error(r.status);
+  LSset('pp-push',JSON.stringify({fam,m:mid}));toast('Ilmoitukset käytössä!');sfx('pop')}catch(e){toast('Ilmoitusten käyttöönotto epäonnistui')}render()}
+async function disablePush(){try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();if(sub){await fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'unsubscribe',family:fam,endpoint:sub.endpoint})});await sub.unsubscribe()}}catch(e){}LSset('pp-push',null);toast('Ilmoitukset pois käytöstä');render()}
+function notify(to,title,body,tag){to=[...new Set(to)].filter(Boolean);if(!cloud||!fam||!to.length)return;setTimeout(()=>fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'notify',family:fam,to,title,body,tag})}).catch(()=>{}),1500)}
+const parentIds=()=>S.members.filter(m=>m.role==='parent').map(m=>m.id);
+const myName=()=>me()?.name||'Aikuinen';
+function notifCard(m){const ps=pushState();let main;
+  if(!cloud)main='<p class="meta">Ilmoitukset toimivat, kun pilvitallennus on käytössä.</p>';
+  else if(!pushSupported())main=isIOS&&!standalone()?'<p class="meta">Lisää Pistepossu ensin kotivalikkoon (Safari → Jaa → Lisää Koti-valikkoon) ja avaa se sieltä. Sen jälkeen ilmoitukset voi ottaa käyttöön.</p>':'<p class="meta">Tämä selain ei tue ilmoituksia.</p>';
+  else if(ps&&ps.m===m.id)main=`<p class="meta">Ilmoitukset tulevat tälle laitteelle: <b>${esc(m.name)}</b>.</p><button class="btn sm ghost" data-a="pushOff">Poista ilmoitukset</button>`;
+  else main=`<p class="meta">${m.role==='child'?'Saat ilmoituksen, kun aikuinen hyväksyy tehtävän, antaa pisteitä tai maksaa viikkorahan.':'Saat ilmoituksen, kun lapsi merkitsee tehtävän tehdyksi tai pyytää palkintoa.'}${ps&&M(ps.m)?` Laite saa nyt ilmoitukset henkilölle ${esc(M(ps.m).name)}.`:''}</p><button class="btn sm" data-a="pushOn">Ota ilmoitukset käyttöön</button>`;
+  return `<h2>Ilmoitukset ja äänet</h2><div class="card">${main}<div class="btns" style="justify-content:flex-start;margin-top:10px"><button class="btn sm ghost" data-a="sound">Äänet: ${soundOn()?'päällä':'pois'}</button><button class="btn sm ghost" data-a="testSound">Kuuntele kassakone</button></div></div>`}
 function celebrate(m){const n=S.ledger.filter(e=>e.m===m.id&&e.ts>(m.seen||0));if(!n.length)return;m.seen=Date.now();save();const s=n.reduce((a,e)=>a+(e.kind==='payout'||e.kind==='reward'?0:e.amt),0);
-  if(s>0){setTimeout(confetti,150);toast(`+${s} uutta pistettä! ${n.filter(e=>e.amt>0).map(e=>e.why).slice(0,2).join(', ')}`)}else if(s<0)toast(`${s} pistettä: ${n.find(e=>e.amt<0).why}`)}
+  if(s>0){setTimeout(confetti,150);sfx('cash');toast(`+${s} uutta pistettä! ${n.filter(e=>e.amt>0).map(e=>e.why).slice(0,2).join(', ')}`)}else if(s<0){sfx('minus');toast(`${s} pistettä: ${n.find(e=>e.amt<0).why}`)}}
 
 /* ---------- actions ---------- */
 const WORD='NOLLAA';
@@ -417,18 +453,18 @@ const A={
  pick(d){const m=M(d.m);if(m.role==='parent'&&S.settings.pin){modal(`<h3>Aikuisen PIN</h3><form data-f="pin" data-m="${esc(m.id)}"><input type="password" inputmode="numeric" name="pin" autocomplete="off"><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Avaa</button></div></form>`);return}ui.who=m.id;ui.tab='';ui.date=today()},
  logout(){ui.who=null},tab(d){ui.tab=d.t;scrollTo(0,0)},
  day(d){ui.date=d.d==='0'?today():addDays(ui.date,+d.d)},
- done(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);delete i.note;i.day=today();if(!tk.review){approve(i);toast(`+${i.pts} pistettä!`);confetti();M(d.m).seen=Date.now()}else{i.status='submitted';toast('Hienoa! Aikuinen tarkistaa tämän pian.');confetti()}},
- extra(d){const tk=T(d.t),m=ui.who,i=inst(d.t,m,'x'+Date.now());i.day=today();if(!tk.review){approve(i);me().seen=Date.now();toast(`+${i.pts} pistettä!`)}else{i.status='submitted';toast('Lähetetty tarkistettavaksi!')}confetti()},
- approve(d){approve(S.inst[d.k]);toast('Hyväksytty')},
- approveAll(){queue().forEach(i=>approve(i));toast('Kaikki hyväksytty')},
- pdone(d){const i=inst(d.t,d.m,d.p);i.day=today();approve(i);toast('Merkitty tehdyksi')},
- missed(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);i.status='missed';i.done=today();const pn=i.p.startsWith('x')?0:penFor(tk,i.m);addL(i.m,-pn,'penalty','Jäi tekemättä: '+tk.title);toast(pn?`Ei tehty: −${pn} pistettä`:'Merkitty tekemättömäksi')},
+ done(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);delete i.note;i.day=today();if(!tk.review){approve(i);toast(`+${i.pts} pistettä!`);confetti();sfx('cash');M(d.m).seen=Date.now()}else{i.status='submitted';toast('Hienoa! Aikuinen tarkistaa tämän pian.');confetti();sfx('pop');notify(parentIds(),`${M(d.m).name} teki tehtävän`,`${tk.emoji} ${tk.title} – odottaa tarkistusta`,'review')}},
+ extra(d){const tk=T(d.t),m=ui.who,i=inst(d.t,m,'x'+Date.now());i.day=today();if(!tk.review){approve(i);me().seen=Date.now();toast(`+${i.pts} pistettä!`);sfx('cash')}else{i.status='submitted';toast('Lähetetty tarkistettavaksi!');sfx('pop');notify(parentIds(),`${me().name} teki lisätehtävän`,`${tk.emoji} ${tk.title} – odottaa tarkistusta`,'review')}confetti()},
+ approve(d){const i=S.inst[d.k],tk=T(i.t);approve(i);sfx('pop');toast('Hyväksytty');notify([i.m],`+${i.pts} pistettä! 🎉`,`${myName()} hyväksyi: ${tk.emoji} ${tk.title}`,'ok-'+i.m)},
+ approveAll(){const g={};queue().forEach(i=>{approve(i);(g[i.m]=g[i.m]||{n:0,p:0}).n++;g[i.m].p+=i.pts});sfx('pop');toast('Kaikki hyväksytty');for(const[m,o]of Object.entries(g))notify([m],`+${o.p} pistettä! 🎉`,`${myName()} hyväksyi ${o.n} ${o.n===1?'tehtävän':'tehtävää'}`,'ok-'+m)},
+ pdone(d){const i=inst(d.t,d.m,d.p),tk=T(d.t);i.day=today();approve(i);toast('Merkitty tehdyksi');if(M(d.m)?.role==='child')notify([d.m],`+${i.pts} pistettä! 🎉`,`${myName()} merkitsi tehdyksi: ${tk.emoji} ${tk.title}`,'ok-'+d.m)},
+ missed(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);i.status='missed';i.done=today();const pn=i.p.startsWith('x')?0:penFor(tk,i.m);addL(i.m,-pn,'penalty','Jäi tekemättä: '+tk.title);toast(pn?`Ei tehty: −${pn} pistettä`:'Merkitty tekemättömäksi');notify([i.m],pn?`Ei tehty: −${pn} pistettä`:'Ei hyväksytty',`${tk.emoji} ${tk.title}`,'miss-'+i.m)},
  excuse(d){const i=inst(d.t,d.m,d.p);i.status='excused';toast('Vapautettu')},
  sendback(d){modal(`<h3>Palauta korjattavaksi</h3><form data-f="sendback" data-k="${esc(d.k)}"><label class="f">Mitä pitää vielä tehdä?<input type="text" name="note" placeholder="Esim. vaatteet vielä lattialla"></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Palauta</button></div></form>`)},
  adj(d){const m=M(d.m),p=d.s==='1';modal(`<h3>${p?'Bonuspisteet':'Miinuspisteet'}: ${esc(m.name)}</h3><form data-f="adj" data-m="${esc(m.id)}" data-s="${d.s}"><label class="f">Pisteitä<input type="number" name="amt" min="1" value="${p?20:10}" required></label><label class="f">Syy<input type="text" name="why" placeholder="${p?'Esim. auttoi pyytämättä':'Esim. sotkut jäivät siivoamatta'}" required></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ${p?'ok':'bad'}">${p?'Anna bonus':'Vähennä'}</button></div></form>`)},
- redeem(d){S.redeem.push({id:uid(),r:d.r,m:ui.who,status:'requested',ts:Date.now()});toast('Pyyntö lähetetty aikuiselle!')},
- rok(d){const x=S.redeem.find(x=>x.id===d.id),r=S.rewards.find(r=>r.id===x.r);x.status='approved';addL(x.m,-r.cost,'reward','Palkinto: '+r.title);confetti();toast('Palkinto myönnetty!')},
- rno(d){S.redeem.find(x=>x.id===d.id).status='rejected';toast('Pyyntö hylätty')},
+ redeem(d){S.redeem.push({id:uid(),r:d.r,m:ui.who,status:'requested',ts:Date.now()});toast('Pyyntö lähetetty aikuiselle!');sfx('pop');const r=S.rewards.find(r=>r.id===d.r);notify(parentIds(),`${me().name} haluaa palkinnon`,`${r.emoji} ${r.title}`,'redeem')},
+ rok(d){const x=S.redeem.find(x=>x.id===d.id),r=S.rewards.find(r=>r.id===x.r);x.status='approved';addL(x.m,-r.cost,'reward','Palkinto: '+r.title);confetti();toast('Palkinto myönnetty!');notify([x.m],'Palkinto myönnetty! 🎁',`${r.emoji} ${r.title}`,'reward')},
+ rno(d){const x=S.redeem.find(x=>x.id===d.id),r=S.rewards.find(r=>r.id===x.r);x.status='rejected';toast('Pyyntö hylätty');if(r)notify([x.m],'Palkintopyyntö hylätty',`${r.emoji} ${r.title}`,'reward')},
  payout(d){const m=M(d.m),w=weekNet(m.id,d.w),b=balance(m.id),def=Math.max(0,Math.min(w.net-w.paid,b));
   modal(`<h3>Viikkoraha: ${esc(m.name)}</h3><form data-f="payout" data-m="${esc(m.id)}" data-w="${esc(d.w)}"><p class="meta">Viikon tienesti ${num(w.net)} pistettä, saldo ${num(b)} pistettä. Lapsi voi myös päättää säästää osan.</p>
   <label class="f">Pisteitä rahaksi<input type="number" name="pts" min="0" max="${Math.max(0,b)}" value="${Math.round(def)}" required></label><p class="eur disp" style="font-size:28px" id="po">${eur(Math.round(def))}</p>
@@ -472,15 +508,19 @@ const A={
  __wipe(){const me0=me();S={v:1,settings:{...S.settings,family:'Meidän perhe'},members:[{...me0,seen:Date.now()}],tasks:[],rewards:[],inst:{},ledger:[],redeem:[]};ui.who=me0.id;toast('Tyhjennetty. Lisää perheenjäsenet ja tehtävät.')},
  newFam(d){(async()=>{try{if(d.kind==='demo'){seed()}else S=emptyState();if(cloud)await createFamily(S);else save();ui.who=null;render();toast('Perhe luotu!')}catch(e){S=null;render();toast('Perheen luonti epäonnistui. Yritä uudelleen.')}})();return false},
  resetPts(d){const m=M(d.id);danger('resetPts',d.id||'',d.id?`Nollaa ${m.name}: pisteet ja historia`:'Nollaa kaikkien pisteet ja historia','Pisteet, tehtävähistoria ja palkintolunastukset poistetaan. Tehtävät, palkinnot ja perheenjäsenet säilyvät. Tätä ei voi perua.')},
+ pushOn(){enablePush(ui.who);return false},
+ pushOff(){disablePush();return false},
+ sound(){LSset('pp-sound',soundOn()?'0':'1');if(soundOn())sfx('pop')},
+ testSound(){ac();sfx('cash');return false},
  copyLink(){const t=$('#jl');t.select();navigator.clipboard?.writeText(t.value).then(()=>toast('Linkki kopioitu'),()=>toast('Valitse linkki ja kopioi käsin'));return false},
  leave(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Varmasti? Tarvitset linkin palataksesi';return false}LSset('pp-family',null);LSset('pp-cache-'+fam,null);fam=null;S=null;ui.who=null;return false},
  close(d,b,e){if(e.target===b)close();return false}
 };
 const F={
  pin(f){if(f.elements.pin.value===S.settings.pin){ui.who=f.dataset.m;ui.tab='';close()}else{f.elements.pin.value='';toast('Väärä PIN');return false}},
- sendback(f){const i=S.inst[f.dataset.k];i.status='open';i.note=f.elements.note.value||'Tarkista vielä';close();toast('Palautettu korjattavaksi')},
- adj(f){const a=Math.abs(+f.elements.amt.value)*(+f.dataset.s);addL(f.dataset.m,a,a>0?'bonus':'penalty',f.elements.why.value);close();toast(a>0?`+${a} pistettä`:`${a} pistettä`)},
- payout(f){const p=Math.max(0,Math.round(+f.elements.pts.value));if(p){S.ledger.push({id:uid(),m:f.dataset.m,amt:-p,kind:'payout',why:`Viikkoraha ${eur(p)}`,day:addDays(f.dataset.w,6)<today()?addDays(f.dataset.w,6):today(),ts:Date.now()})}close();toast(`Maksettu ${eur(p)}`)},
+ sendback(f){const i=S.inst[f.dataset.k],tk=T(i.t);i.status='open';i.note=f.elements.note.value||'Tarkista vielä';close();toast('Palautettu korjattavaksi');notify([i.m],`Korjattavaa: ${tk.title}`,i.note,'back-'+i.m)},
+ adj(f){const a=Math.abs(+f.elements.amt.value)*(+f.dataset.s);addL(f.dataset.m,a,a>0?'bonus':'penalty',f.elements.why.value);close();notify([f.dataset.m],a>0?`+${a} bonuspistettä! ⭐`:`${a} pistettä`,f.elements.why.value,'adj');toast(a>0?`+${a} pistettä`:`${a} pistettä`)},
+ payout(f){const p=Math.max(0,Math.round(+f.elements.pts.value));if(p){S.ledger.push({id:uid(),m:f.dataset.m,amt:-p,kind:'payout',why:`Viikkoraha ${eur(p)}`,day:addDays(f.dataset.w,6)<today()?addDays(f.dataset.w,6):today(),ts:Date.now()})}close();toast(`Maksettu ${eur(p)}`);if(p)notify([f.dataset.m],'Viikkoraha maksettu 💰',`${eur(p)} – hyvää työtä!`,'pay')},
  task(f){const g=n=>[...f.querySelectorAll(`[name=${n}]:checked`)].map(x=>x.value);const o={title:f.elements.title.value.trim(),emoji:f.elements.emoji.value||'⭐',points:+f.elements.points.value||0,penalty:+f.elements.penalty.value||0,kind:f.elements.kind.value,st:f.elements.st.value,days:g('days').map(Number),every:Math.max(2,+f.elements.every.value||30),start:f.elements.start.value||today(),date:f.elements.date.value||today(),limit:+f.elements.limit.value||0,who:g('who'),review:f.elements.review.checked};
   if(!o.who.length){toast('Valitse ainakin yksi tekijä');return false}
   const pk={};for(const k of kids()){const v=f.elements['pk_'+k.id]?.value;if(v!==''&&v!=null&&+v!==o.points)pk[k.id]=Math.max(0,Math.round(+v))}o.pts=Object.keys(pk).length?pk:undefined;o.pen=undefined;const id=f.dataset.id;if(id)Object.assign(T(id),o);else S.tasks.push({id:uid(),created:today(),...o});close();toast('Tallennettu')},

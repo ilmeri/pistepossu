@@ -2,5 +2,8 @@
   "name": "pistepossu",
   "private": true,
   "type": "module",
-  "description": "Perheen kotityö-, piste- ja viikkorahasovellus"
+  "description": "Perheen kotityö-, piste- ja viikkorahasovellus",
+  "dependencies": {
+    "web-push": "3.6.7"
+  }
 }
