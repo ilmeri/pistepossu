@@ -256,7 +256,7 @@ function seed(){
   for(const m of S.members)m.seen=Date.now();
   if(fam||!cloud)save();
 }
-function addL(m,amt,kind,why,day){if(!amt)return;S.ledger.push({id:uid(),m,amt,kind,why,day:day||today(),ts:Date.now()})}
+function addL(m,amt,kind,why,day){if(!amt)return;const id=uid();S.ledger.push({id,m,amt,kind,why,day:day||today(),ts:Date.now()});return id}
 const key=(t,m,p)=>`${t}|${m}|${p}`;
 function inst(t,m,p){const k=key(t,m,p);return S.inst[k]||(S.inst[k]={k,t,m,p,status:'open'})}
 function peek(t,m,p){return S.inst[key(t,m,p)]||{k:key(t,m,p),t,m,p,status:'open',virtual:true}}
@@ -266,7 +266,7 @@ function due(tk,p){if(tk.st==='weekly')return addDays(p,6);if(tk.st==='every')re
 function schedText(tk){if(tk.kind==='extra')return `Lisätehtävä · ${tk.limit?`max ${tk.limit}/vko`:'rajaton'}`;
   return{daily:'Joka päivä',days:(tk.days||[]).map(d=>DN[d]).join(', ')||'ei päiviä',weekly:'Kerran viikossa',every:`${tk.every} päivän välein`,once:tk.date?`Kerran ${dm(tk.date)}`:'Kerran'}[tk.st]}
 
-function approve(i,day){const tk=T(i.t);i.status='approved';i.done=day||today();i.pts=ptsFor(tk,i.m);addL(i.m,i.pts,'task',tk.title+(i.p.startsWith('x')?' (lisätehtävä)':''),i.done)}
+function approve(i,day){const tk=T(i.t);i.prev=i.status;i.status='approved';i.done=day||today();i.pts=ptsFor(tk,i.m);i.lid=addL(i.m,i.pts,'task',tk.title+(i.p.startsWith('x')?' (lisätehtävä)':''),i.done)}
 function perWeek(tk){if(tk.active===false||tk.kind!=='chore')return 0;switch(tk.st){case'daily':return 7;case'days':return(tk.days||[]).length;case'weekly':return 1;case'every':return 7/(tk.every||7);case'once':{const w=weekOf(today());return tk.date>=w&&tk.date<=addDays(w,6)?1:0}}return 0}
 const ptsFor=(tk,m)=>tk.pts?.[m]??tk.points;
 const penFor=(tk,m)=>tk.pen?.[m]??(tk.pts?.[m]!=null&&tk.points?Math.round((tk.penalty||0)*tk.pts[m]/tk.points):(tk.penalty||0));
@@ -431,16 +431,17 @@ function hero(m){const w=wallet(m.id),sv=saved(m.id),l=level(m.id),st=streak(m.i
   ${top?`<div style="margin-top:10px"><div class="meta">Säästöpossu: <b>${esc(top.r.title)}</b> · ${eur(top.s.jar)} / ${eur(top.r.cost)}</div><div class="bar"><i style="width:${Math.min(100,top.s.jar/top.r.cost*100)}%"></i></div></div>`:''}
   </div></section>`}
 
-const notDone=(tk,i)=>`<button class="btn sm bad" data-a="missed" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">${i.p.startsWith('x')?'Hylkää':`Ei tehty${penFor(tk,i.m)?` −${penFor(tk,i.m)}`:''}`}</button>`;
+const undoBtn=i=>`<button class="btn sm ghost" data-a="undo" data-k="${esc(i.k)}">Peru</button>`;
+const notDone=(tk,i)=>`<button class="btn sm bad" data-a="missed" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">${i.p.startsWith('x')?'Hylkää':'Ei tehty'}</button>`;
 function taskRow(o,m,parentMode){const{tk,i}=o,t=today();const P=parentMode;
   const late=(i.p.startsWith('x')?false:due(tk,i.p)<t);const future=!i.p.startsWith('x')&&i.p>t;
   let right='',chip='';
   switch(i.status){
-    case'approved':chip=`<span class="chip ok">+${i.pts??tk.points} hyväksytty</span>`;break;
+    case'approved':chip=`<span class="chip ok">+${i.pts??tk.points} hyväksytty</span>`;if(P)right=undoBtn(i);break;
     case'submitted':chip=`<span class="chip wait">Odottaa tarkistusta</span>`;
       if(P)right=`<button class="btn sm ok" data-a="approve" data-k="${esc(i.k)}">Hyväksy</button><button class="btn sm ghost" data-a="sendback" data-k="${esc(i.k)}">Palauta</button>${notDone(tk,i)}`;break;
-    case'missed':chip=`<span class="chip bad">${penFor(tk,i.m)?`−${penFor(tk,i.m)} `:''}jäi tekemättä</span>`;break;
-    case'excused':chip=`<span class="chip">Vapautettu</span>`;break;
+    case'missed':chip=`<span class="chip bad">${penFor(tk,i.m)?`−${penFor(tk,i.m)} `:''}jäi tekemättä</span>`;if(P)right=undoBtn(i);break;
+    case'excused':chip=`<span class="chip">Vapautettu</span>`;if(P)right=undoBtn(i);break;
     default:
       if(future)chip=`<span class="chip">Tulossa</span>`;
       else if(P){right=`<button class="btn sm ok" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Tehty</button>${notDone(tk,i)}<button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button>`}
@@ -611,8 +612,16 @@ const A={
  approve(d){const i=S.inst[d.k],tk=T(i.t);approve(i);sfx('pop');toast('Hyväksytty');notify([i.m],`+${i.pts} pistettä! 🎉`,`${myName()} hyväksyi: ${tk.emoji} ${tk.title}`,'ok-'+i.m)},
  approveAll(){const g={};queue().forEach(i=>{approve(i);(g[i.m]=g[i.m]||{n:0,p:0}).n++;g[i.m].p+=i.pts});sfx('pop');toast('Kaikki hyväksytty');for(const[m,o]of Object.entries(g))notify([m],`+${o.p} pistettä! 🎉`,`${myName()} hyväksyi ${o.n} ${o.n===1?'tehtävän':'tehtävää'}`,'ok-'+m)},
  pdone(d){const i=inst(d.t,d.m,d.p),tk=T(d.t);i.day=today();approve(i);toast('Merkitty tehdyksi');if(M(d.m)?.role==='child')notify([d.m],`+${i.pts} pistettä! 🎉`,`${myName()} merkitsi tehdyksi: ${tk.emoji} ${tk.title}`,'ok-'+d.m)},
- missed(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);i.status='missed';i.done=today();const pn=i.p.startsWith('x')?0:penFor(tk,i.m);addL(i.m,-pn,'penalty','Jäi tekemättä: '+tk.title);toast(pn?`Ei tehty: −${pn} pistettä`:'Merkitty tekemättömäksi');notify([i.m],pn?`Ei tehty: −${pn} pistettä`:'Ei hyväksytty',`${tk.emoji} ${tk.title}`,'miss-'+i.m)},
- excuse(d){const i=inst(d.t,d.m,d.p);i.status='excused';toast('Vapautettu')},
+ missed(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);i.prev=i.status;i.status='missed';i.done=today();const pn=i.p.startsWith('x')?0:penFor(tk,i.m);i.lid=addL(i.m,-pn,'penalty','Jäi tekemättä: '+tk.title);toast(pn?`Ei tehty: −${pn} pistettä`:'Merkitty tekemättömäksi');notify([i.m],pn?`Ei tehty: −${pn} pistettä`:'Ei hyväksytty',`${tk.emoji} ${tk.title}`,'miss-'+i.m)},
+ excuse(d){const i=inst(d.t,d.m,d.p);i.prev=i.status;i.status='excused';toast('Vapautettu')},
+ undo(d){const i=S.inst[d.k];if(!i)return false;const tk=T(i.t),was=i.status;
+  let idx=i.lid?S.ledger.findIndex(e=>e.id===i.lid):-1;
+  if(idx<0&&(was==='approved'||was==='missed')){const kind=was==='approved'?'task':'penalty';for(let j=S.ledger.length-1;j>=0;j--){const e=S.ledger[j];if(e.m===i.m&&e.kind===kind&&e.day===i.done&&(kind==='task'?e.why.startsWith(tk.title):e.why==='Jäi tekemättä: '+tk.title)){idx=j;break}}}
+  const amt=idx>=0?S.ledger[idx].amt:0;if(idx>=0)S.ledger.splice(idx,1);
+  i.status=i.prev==='submitted'?'submitted':'open';for(const k of['done','pts','lid','prev','note'])delete i[k];
+  toast(was==='missed'?`Peruttu${amt?`: ${-amt} miinuspistettä palautettu`:''}`:was==='approved'?`Hyväksyntä peruttu${amt?`: −${amt} pistettä`:''}`:'Vapautus peruttu');
+  if(was==='missed'&&amt)notify([i.m],'Miinus peruttu 👍',`${tk.emoji} ${tk.title}: ${-amt} pistettä palautettu`,'miss-'+i.m);
+  else if(was==='approved'&&amt)notify([i.m],'Hyväksyntä peruttu',`${tk.emoji} ${tk.title}`,'ok-'+i.m)},
  sendback(d){modal(`<h3>Palauta korjattavaksi</h3><form data-f="sendback" data-k="${esc(d.k)}"><label class="f">Mitä pitää vielä tehdä?<input type="text" name="note" placeholder="Esim. vaatteet vielä lattialla"></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Palauta</button></div></form>`)},
  adj(d){const m=M(d.m),p=d.s==='1';modal(`<h3>${p?'Bonuspisteet':'Miinuspisteet'}: ${esc(m.name)}</h3><form data-f="adj" data-m="${esc(m.id)}" data-s="${d.s}"><label class="f">Pisteitä<input type="number" name="amt" min="1" value="${p?20:10}" required></label><label class="f">Syy<input type="text" name="why" placeholder="${p?'Esim. auttoi pyytämättä':'Esim. sotkut jäivät siivoamatta'}" required></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ${p?'ok':'bad'}">${p?'Anna bonus':'Vähennä'}</button></div></form>`)},
  redeem(d){const r0=S.rewards.find(r=>r.id===d.r),st=rewardState(r0,ui.who);if(!st.ok){toast('Ehdot eivät vielä täyty');return false}if(st.mode==='save'){const need=Math.max(0,r0.cost-st.jar);if(need){jarsOf(ui.who)[r0.id]=st.jar+need}}S.redeem.push({id:uid(),r:d.r,m:ui.who,status:'requested',ts:Date.now()});toast('Pyyntö lähetetty aikuiselle!');sfx('pop');const r=S.rewards.find(r=>r.id===d.r);notify(parentIds(),`${me().name} haluaa palkinnon`,`${r.emoji} ${r.title}`,'redeem')},
