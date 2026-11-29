@@ -263,6 +263,12 @@ function level(m){const e=earned(m)*S.settings.cents/5;let i=0;while(i<LEVELS.le
 function weekNet(m,ws){const we=addDays(ws,6);let plus=0,minus=0,paid=0;for(const e of S.ledger){if(e.m!==m||e.day<ws||e.day>we)continue;if(e.kind==='payout')paid-=e.amt;else if(e.kind==='reward'||e.kind==='adjust')continue;else if(e.amt>0)plus+=e.amt;else minus-=e.amt}return{plus,minus,net:plus-minus,paid}}
 function pace(m){const t=today();let s=0;for(const e of S.ledger){if(e.m!==m||e.kind==='payout'||e.kind==='reward'||e.kind==='adjust')continue;if(between(e.day,t)<28)s+=e.amt}return s/4}
 function dayTasks(m,d){return S.tasks.filter(tk=>tk.active!==false&&tk.kind==='chore'&&tk.who.includes(m)&&tk.st!=='weekly'&&tk.st!=='every'&&occurs(tk,d)).map(tk=>({tk,i:peek(tk.id,m,d)}))}
+const leadOf=tk=>tk.lead!=null&&tk.lead!==''?+tk.lead:Math.max(1,Math.min(7,Math.ceil((tk.every||7)/4)));
+// Jakotehtävät: viikkotehtävät näkyvät koko viikon; harvemmin tehtävät vasta muistutusajan sisällä ennen määräpäivää.
+function splitPeriod(m,d){const now=[],later=[];for(const o of periodTasks(m,d)){const{tk,i}=o;if(tk.st==='weekly'){now.push(o);continue}
+  const left=between(d,due(tk,i.p));const done=i.status==='approved'||i.status==='excused'||i.status==='missed';
+  if(i.status==='submitted'||(done&&i.done===d)||(!done&&left<=leadOf(tk)))now.push(o);else if(!done)later.push({...o,left})}
+  later.sort((a,b)=>a.left-b.left);return{now,later}}
 function periodTasks(m,d){return S.tasks.filter(tk=>tk.active!==false&&tk.kind==='chore'&&tk.who.includes(m)&&(tk.st==='weekly'||tk.st==='every')&&period(tk,d)).map(tk=>({tk,i:peek(tk.id,m,period(tk,d))}))}
 function streak(m){let s=0;const t=today();for(let x=0;x<120;x++){const d=addDays(t,-x);if(d<(M(m)?.resetAt||''))break;const l=dayTasks(m,d);if(!l.length)continue;const ok=l.every(o=>o.i.status==='approved'||o.i.status==='submitted'||o.i.status==='excused');if(ok)s++;else if(x>0)break}return s}
 function reqCount(m,t,since){if(t==='__pts')return S.ledger.reduce((a,e)=>e.m===m&&e.amt>0&&(e.kind==='task'||e.kind==='bonus')&&e.day>=since?a+e.amt:a,0);return Object.values(S.inst).filter(i=>i.m===m&&i.t===t&&i.status==='approved'&&i.done>=since).length}
@@ -419,11 +425,12 @@ function taskRow(o,m,parentMode){const{tk,i}=o,t=today();const P=parentMode;
   return `<div class="row ${i.status==='approved'?'done':''}"><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${sub}</div>${i.note&&i.status==='open'?`<div class="note">Korjattavaa: ${esc(i.note)}</div>`:''}${chip?`<div class="chips">${chip}</div>`:''}</div>${right?`<div class="btns">${right}</div>`:''}</div>`}
 
 function dayNav(){return `<div class="daynav"><button class="round" data-a="day" data-d="-1" aria-label="Edellinen päivä">‹</button><h2>${fmtDay(ui.date)}</h2><button class="round" data-a="day" data-d="1" aria-label="Seuraava päivä">›</button></div>${ui.date!==today()?`<p style="text-align:center;margin:0"><button class="btn sm ghost" data-a="day" data-d="0">Takaisin tähän päivään</button></p>`:''}`}
-function dayView(m,P){const d=dayTasks(m.id,ui.date),w=periodTasks(m.id,ui.date);
+function laterBox(later,m,P){return later.length?`<details class="more" style="margin-top:14px"><summary>Myöhemmin tulossa (${later.length})</summary><div class="list">${later.map(o=>taskRow(o,m,P)).join('')}</div><p class="hint">Nämä tulevat tehtävälistaan muistutukseksi ennen määräpäivää. Ne voi tehdä myös etuajassa.</p></details>`:''}
+function dayView(m,P){const d=dayTasks(m.id,ui.date),{now:w,later}=splitPeriod(m.id,ui.date);
   const left=d.filter(o=>o.i.status==='open').length;
   return dayNav()+`<p class="meta" style="text-align:center">${d.length?(left?`${left}/${d.length} tehtävää jäljellä`:'Kaikki päivän tehtävät tehty!'):'Ei tehtäviä tälle päivälle.'}</p>
   <div class="list">${d.map(o=>taskRow(o,m,P)).join('')}</div>
-  ${w.length?`<h2>Tällä viikolla ja kuukaudella</h2><div class="list">${w.map(o=>taskRow(o,m,P)).join('')}</div>`:''}`}
+  ${w.length?`<h2>Tällä viikolla ja pian</h2><div class="list">${w.map(o=>taskRow(o,m,P)).join('')}</div>`:''}${laterBox(later,m,P)}`}
 
 function extraView(m,compact){const t=today(),ws=weekOf(t);const ex=S.tasks.filter(tk=>tk.active!==false&&tk.kind==='extra'&&tk.who.includes(m.id));
   const mine=Object.values(S.inst).filter(i=>i.m===m.id&&i.p.startsWith('x')&&T(i.t)&&(i.day||'')>=ws);
@@ -460,9 +467,9 @@ function reviewView(){const q=queue().sort((a,b)=>(a.day||a.p)<(b.day||b.p)?1:-1
   ${rq.length?`<h2>Palkintopyynnöt</h2><div class="list">${rq.map(x=>{const r=S.rewards.find(r=>r.id===x.r),m=M(x.m);if(!r)return'';return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(r.emoji)} ${esc(r.title)}</div><div class="sub">${esc(m.name)} · −${num(r.cost)} pistettä (saldo ${num(balance(m.id))})</div></div><div class="btns"><button class="btn sm ok" data-a="rok" data-id="${esc(x.id)}">Myönnä</button><button class="btn sm ghost" data-a="rno" data-id="${esc(x.id)}">Hylkää</button></div></div>`}).join('')}</div>`:''}
   ${od.length?`<h2>Jäi tekemättä? (${od.length})</h2><p class="meta" style="margin-top:-4px">Viimeisen viikon tehtävät, joita ei merkitty tehdyiksi. Päätä, tuleeko miinusta.</p><div class="list">${od.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${tk.st==='weekly'?'viime viikko':fmtDay(i.p)}</div></div><div class="btns"><button class="btn sm ok" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Oli tehty</button>${notDone(tk,i)}<button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button></div></div>`}).join('')}</div>`:''}`}
 
-function familyView(){return dayNav()+S.members.map(m=>{const d=dayTasks(m.id,ui.date),w=periodTasks(m.id,ui.date);
+function familyView(){return dayNav()+S.members.map(m=>{const d=dayTasks(m.id,ui.date),{now:w,later}=splitPeriod(m.id,ui.date);
   return `<div class="sec" style="margin-top:22px">${av(m)}<h2 style="margin:0">${esc(m.name)} <span class="meta" style="font-family:Nunito;font-size:15px">${num(balance(m.id))} p</span></h2><button class="btn sm ok" data-a="adj" data-m="${esc(m.id)}" data-s="1">+ Bonus</button><button class="btn sm bad" data-a="adj" data-m="${esc(m.id)}" data-s="-1">− Miinus</button></div>
-  <div class="list" style="margin-top:8px">${[...d,...w].map(o=>taskRow(o,m,true)).join('')||'<div class="empty">Ei tehtäviä.</div>'}</div>`}).join('')}
+  <div class="list" style="margin-top:8px">${[...d,...w].map(o=>taskRow(o,m,true)).join('')||'<div class="empty">Ei tehtäviä tänään.</div>'}</div>${laterBox(later,m,true)}`}).join('')}
 
 function moneyView(){const ws=weekOf(ui.date);
   return `<div class="daynav"><button class="round" data-a="day" data-d="-7" aria-label="Edellinen viikko">‹</button><h2>Viikko ${dm(ws)}–${dm(addDays(ws,6))}</h2><button class="round" data-a="day" data-d="7" aria-label="Seuraava viikko">›</button></div>
@@ -598,6 +605,7 @@ const A={
   <label class="f o-sched">Milloin<select name="st">${[['daily','Joka päivä'],['days','Tiettyinä viikonpäivinä'],['weekly','Kerran viikossa (milloin vain)'],['every','Harvemmin, N päivän välein'],['once','Kerran, tiettynä päivänä']].map(([v,l])=>`<option value="${v}" ${tk.st===v?'selected':''}>${l}</option>`).join('')}</select></label>
   <div class="f opt o-days"><div class="checks">${DN.map((n,i)=>`<label><input type="checkbox" name="days" value="${i}" ${(tk.days||[]).includes(i)?'checked':''}>${n}</label>`).join('')}</div></div>
   <div class="two opt o-every"><label class="f">Päivän välein<input type="number" name="every" min="2" value="${tk.every||30}"></label><label class="f">Alkaen<input type="date" name="start" value="${esc(tk.start||today())}"></label></div>
+  <label class="f opt o-every">Näytä listalla päivää ennen määräpäivää<input type="number" name="lead" min="0" max="365" placeholder="automaattinen (${leadOf({every:tk.every||30})})" value="${tk.lead??''}"></label>
   <label class="f opt o-once">Päivä<input type="date" name="date" value="${esc(tk.date||today())}"></label>
   <div class="f">Kenelle<div class="checks">${S.members.map(m=>`<label><input type="checkbox" name="who" value="${esc(m.id)}" ${tk.who.includes(m.id)?'checked':''}>${esc(m.emoji)} ${esc(m.name)}</label>`).join('')}</div></div>
   <div class="checks"><label><input type="checkbox" name="review" ${tk.review?'checked':''}>Aikuinen tarkistaa ennen pisteitä</label></div>
@@ -692,7 +700,7 @@ const F={
  sendback(f){const i=S.inst[f.dataset.k],tk=T(i.t);i.status='open';i.note=f.elements.note.value||'Tarkista vielä';close();toast('Palautettu korjattavaksi');notify([i.m],`Korjattavaa: ${tk.title}`,i.note,'back-'+i.m)},
  adj(f){const a=Math.abs(+f.elements.amt.value)*(+f.dataset.s);addL(f.dataset.m,a,a>0?'bonus':'penalty',f.elements.why.value);close();notify([f.dataset.m],a>0?`+${a} bonuspistettä! ⭐`:`${a} pistettä`,f.elements.why.value,'adj');toast(a>0?`+${a} pistettä`:`${a} pistettä`)},
  payout(f){const p=Math.max(0,Math.min(wallet(f.dataset.m),Math.round(+f.elements.pts.value)));if(p){S.ledger.push({id:uid(),m:f.dataset.m,amt:-p,kind:'payout',why:`Viikkoraha ${eur(p)}`,day:addDays(f.dataset.w,6)<today()?addDays(f.dataset.w,6):today(),ts:Date.now()})}close();toast(`Maksettu ${eur(p)}`);if(p)notify([f.dataset.m],'Viikkoraha maksettu 💰',`${eur(p)} – hyvää työtä!`,'pay')},
- task(f){const g=n=>[...f.querySelectorAll(`[name=${n}]:checked`)].map(x=>x.value);const o={title:f.elements.title.value.trim(),emoji:f.elements.emoji.value||'⭐',points:+f.elements.points.value||0,penalty:+f.elements.penalty.value||0,kind:f.elements.kind.value,st:f.elements.st.value,days:g('days').map(Number),every:Math.max(2,+f.elements.every.value||30),start:f.elements.start.value||today(),date:f.elements.date.value||today(),limit:+f.elements.limit.value||0,who:g('who'),review:f.elements.review.checked};
+ task(f){const g=n=>[...f.querySelectorAll(`[name=${n}]:checked`)].map(x=>x.value);const o={title:f.elements.title.value.trim(),emoji:f.elements.emoji.value||'⭐',points:+f.elements.points.value||0,penalty:+f.elements.penalty.value||0,kind:f.elements.kind.value,st:f.elements.st.value,days:g('days').map(Number),every:Math.max(2,+f.elements.every.value||30),lead:f.elements.lead.value===''?undefined:Math.max(0,+f.elements.lead.value),start:f.elements.start.value||today(),date:f.elements.date.value||today(),limit:+f.elements.limit.value||0,who:g('who'),review:f.elements.review.checked};
   if(!o.who.length){toast('Valitse ainakin yksi tekijä');return false}
   const pk={};for(const k of kids()){const v=f.elements['pk_'+k.id]?.value;if(v!==''&&v!=null&&+v!==o.points)pk[k.id]=Math.max(0,Math.round(+v))}o.pts=Object.keys(pk).length?pk:undefined;o.pen=undefined;const id=f.dataset.id;if(id)Object.assign(T(id),o);else S.tasks.push({id:uid(),created:today(),...o});close();toast('Tallennettu')},
  reward(f){const who=[...f.querySelectorAll('[name=who]:checked')].map(x=>x.value);const reqs=[...f.querySelectorAll('.rq-row')].map(r=>({t:r.querySelector('select').value,n:Math.max(1,+r.querySelector('input').value||1)})).filter(q=>q.t);
