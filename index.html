@@ -55,6 +55,8 @@ button{cursor:pointer}
 .ring .ph img{width:100%;height:100%;object-fit:cover}
 .ring .star{position:absolute;right:-6px;bottom:-4px;width:58px;height:58px;filter:drop-shadow(0 3px 4px rgba(0,0,0,.25))}
 .ring .star text{font:800 20px 'Baloo 2',sans-serif;fill:#6b3d00}
+.lvt{font:800 22px/1.1 'Baloo 2',sans-serif;margin:10px 0 2px;color:var(--teal);text-align:center}.lvt small{display:block;font:700 13px Nunito,sans-serif;color:var(--mute);margin-top:2px}
+.ringcol{display:grid;justify-items:center}
 .ring .cam{position:absolute;left:4px;bottom:6px;width:32px;height:32px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:15px}
 @keyframes lvlfill{from{stroke-dashoffset:var(--c)}}.ring .prog{animation:lvlfill 1s ease-out}
 @media(prefers-reduced-motion:reduce){.ring .prog{animation:none}}
@@ -161,7 +163,7 @@ const dm=s=>{const d=parse(s);return `${d.getDate()}.${d.getMonth()+1}.`};
 const fmtDay=s=>{const t=today();if(s===t)return 'Tänään';if(s===addDays(t,-1))return 'Eilen';if(s===addDays(t,1))return 'Huomenna';return `${DNL[dow(s)]} ${dm(s)}`};
 const num=n=>Math.round(n).toLocaleString('fi-FI');
 const COLORS=['#ff6b3d','#138d90','#7a5af8','#e5484d','#16a06f','#e99a0b','#2f6fe4','#d6409f'];
-const LEVELS=[[0,'Aloittelija'],[150,'Apuri'],[400,'Ahkeroija'],[800,'Siivousninja'],[1500,'Kotisankari'],[2500,'Mestari'],[4000,'Legenda']];
+const LEVELS=[[0,'Aloittelija'],[150,'Apuri'],[400,'Ahkeroija'],[800,'Siivousninja'],[1500,'Kotisankari'],[2500,'Mestari'],[4000,'Legenda'],[5500,'Supertähti'],[7500,'Velho'],[10000,'Titaani'],[13000,'Ikuinen legenda']];
 
 /* ---------- data ---------- */
 let S, mem=false;
@@ -417,8 +419,8 @@ function hero(m){const w=wallet(m.id),sv=saved(m.id),l=level(m.id),st=streak(m.i
   const ring=`<${own?'button type="button" data-a="photo"':'div'} class="ring" aria-label="Profiilikuva, taso ${l.n}"><svg class="rg" viewBox="0 0 148 148"><defs><linearGradient id="lg${esc(m.id)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd0c4"/><stop offset="1" stop-color="#138d90"/></linearGradient></defs><circle cx="74" cy="74" r="${R}" fill="none" stroke="var(--soft)" stroke-width="11"/><circle class="prog" style="--c:${C}" cx="74" cy="74" r="${R}" fill="none" stroke="url(#lg${esc(m.id)})" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}"/></svg>
    <span class="ph" style="background:${esc(m.color)}">${okPhoto(m.photo)?`<img src="${m.photo}" alt="">`:esc(m.emoji)}</span>
    <svg class="star" viewBox="0 0 58 58" aria-hidden="true"><path d="M29 3l7.6 15.6 17.2 2.5-12.4 12.1 2.9 17.1L29 42.2l-15.3 8.1 2.9-17.1L4.2 21.1l17.2-2.5z" fill="#ffc23d" stroke="#e99a0b" stroke-width="2.5" stroke-linejoin="round"/><text x="29" y="35" text-anchor="middle">${l.n}</text></svg>${own?'<span class="cam" aria-hidden="true">📷</span>':''}</${own?'button':'div'}>`;
-  return `<section class="hero me">${ring}<div>
-  <div class="meta" style="margin-bottom:6px"><b style="color:var(--ink);font-size:17px">${esc(l.name)}</b>${l.nextName?` → ${l.nextName}`:''} · ${l.next?`vielä ${num(l.next)} p tasolle ${l.n+1}`:'korkein taso!'}${st?` · 🔥 ${st} pv putki`:''}</div>
+  levelUp(m,l);
+  return `<section class="hero me"><div class="ringcol">${ring}<div class="lvt">Taso ${l.n} · ${esc(l.name)}<small>${l.next?`Vielä ${num(l.next)} p → ${esc(l.nextName)}`:'Korkein taso!'}${st?` · 🔥 ${st} pv putki`:''}</small></div></div><div>
   <div class="meta">Tämä viikko</div><div class="bal">${wk.net<0?'−':'+'}${num(Math.abs(wk.net))} <small>pistettä</small></div>
   <div class="meta">${eur(wk.net)}${mx?` / täysi viikko ${eur(mx)}`:''}${wk.minus?` · miinuksia −${num(wk.minus)}`:''}${mx&&wk.net>mx?' · yli tavoitteen lisätehtävillä!':''}</div>
   ${mx?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,wk.net/mx*100))}%"></i></div>`:''}
@@ -580,6 +582,7 @@ const setSeen=m=>LSset(seenKey(m),String(Date.now()));
 async function squareImage(file,size){const url=URL.createObjectURL(file);try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
   const sd=Math.min(img.naturalWidth,img.naturalHeight),sx=(img.naturalWidth-sd)/2,sy=(img.naturalHeight-sd)/2;const c=document.createElement('canvas');c.width=c.height=size;
   const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,sx,sy,sd,sd,0,0,size,size);let q=.82,out=c.toDataURL('image/jpeg',q);while(out.length>45000&&q>.4){q-=.1;out=c.toDataURL('image/jpeg',q)}return out}finally{URL.revokeObjectURL(url)}}
+function levelUp(m,l){if(m.id!==ui.who)return;const k=`pp-lvl-${fam||'local'}-${m.id}`,was=+LS(k)||0;if(!was){LSset(k,String(l.n));return}if(l.n>was){LSset(k,String(l.n));setTimeout(()=>{confetti();sfx('cash');toast(`🎉 Uusi taso! Taso ${l.n}: ${l.name}`)},700)}else if(l.n<was)LSset(k,String(l.n))}
 function celebrate(m){const n=S.ledger.filter(e=>e.m===m.id&&e.ts>getSeen(m.id));if(!n.length)return;setSeen(m.id);const s=n.reduce((a,e)=>a+(e.kind==='payout'||e.kind==='reward'?0:e.amt),0);
   if(s>0){setTimeout(confetti,150);sfx('cash');toast(`+${s} uutta pistettä! ${n.filter(e=>e.amt>0).map(e=>e.why).slice(0,2).join(', ')}`)}else if(s<0){sfx('minus');toast(`${s} pistettä: ${n.find(e=>e.amt<0).why}`)}}
 
