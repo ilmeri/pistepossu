@@ -395,13 +395,15 @@ function picker(){return `<header class="top"><div class="toprow"><h1>Pistepossu
 ${!cloud?'<p class="hint">Pilvitallennus ei ole käytössä: tiedot tallentuvat vain tähän laitteeseen.</p>':''}
 </main>`}
 
-function hero(m){const b=balance(m.id),w=wallet(m.id),sv=saved(m.id),l=level(m.id),st=streak(m.id);
+function hero(m){const w=wallet(m.id),sv=saved(m.id),l=level(m.id),st=streak(m.id),life=earned(m.id),mx=weekMax(m.id),wk=weekNet(m.id,weekOf(today()));
   const top=S.rewards.filter(r=>r.who.includes(m.id)&&modeOf(r)==='save').map(r=>({r,s:rewardState(r,m.id)})).filter(o=>!o.s.done).sort((a,b)=>b.s.jar/b.r.cost-a.s.jar/a.r.cost||b.r.cost-a.r.cost)[0];
-  return `<section class="hero">${pig}<div><div class="meta">Käyttövarat</div><div class="bal">${eur(w)}</div>
-  <div class="meta">${sv?`Säästössä <span class="eur">${eur(sv)}</span> · `:''}${num(b)} pistettä yhteensä</div>
-  <div class="chips"><span class="chip">Taso ${l.n}: ${l.name}</span>${st?`<span class="chip wait">${st} päivän putki</span>`:''}</div>
-  <div class="bar" title="Seuraava taso"><i style="width:${l.pct}%"></i></div><div class="meta">${l.next?`${num(l.next)} pistettä seuraavaan tasoon`:'Korkein taso saavutettu!'}</div>
-  ${(()=>{const mx=weekMax(m.id);if(!mx)return'';const w=weekNet(m.id,weekOf(today()));return `<div style="margin-top:10px"><div class="meta">Tämä viikko: <b>${eur(Math.max(0,w.net))}</b> / täysi viikko ${eur(mx)}${w.net>mx?' – yli tavoitteen lisätehtävillä!':''}</div><div class="bar"><i style="width:${Math.max(0,Math.min(100,w.net/mx*100))}%"></i></div></div>`})()}
+  const pe=p=>S.settings.cents===1?'':` · ${eur(p)}`;
+  return `<section class="hero">${pig}<div>
+  <div class="meta">Tämä viikko</div><div class="bal">${wk.net<0?'−':'+'}${num(Math.abs(wk.net))} <small>pistettä</small></div>
+  <div class="meta">${eur(wk.net)}${mx?` / täysi viikko ${eur(mx)}`:''}${wk.minus?` · miinuksia −${num(wk.minus)}`:''}${mx&&wk.net>mx?' · yli tavoitteen lisätehtävillä!':''}</div>
+  ${mx?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,wk.net/mx*100))}%"></i></div>`:''}
+  <div class="kv" style="text-align:start"><div><b>${eur(w)}</b><span>käyttövarat</span></div><div><b>${eur(sv)}</b><span>säästössä</span></div><div><b>${num(life)}</b><span>pistettä ansaittu kaikkiaan${pe(life)}</span></div></div>
+  <div class="chips"><span class="chip">Taso ${l.n}: ${l.name}</span>${st?`<span class="chip wait">${st} päivän putki</span>`:''}<span class="chip">${l.next?`${num(l.next)} p seuraavaan tasoon`:'Korkein taso!'}</span></div>
   ${top?`<div style="margin-top:10px"><div class="meta">Säästöpossu: <b>${esc(top.r.title)}</b> · ${eur(top.s.jar)} / ${eur(top.r.cost)}</div><div class="bar"><i style="width:${Math.min(100,top.s.jar/top.r.cost*100)}%"></i></div></div>`:''}
   </div></section>`}
 
