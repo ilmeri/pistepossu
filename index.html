@@ -292,18 +292,19 @@ function hero(m){const b=balance(m.id),l=level(m.id),st=streak(m.id);
   ${top?`<div style="margin-top:10px"><div class="meta">Säästät: <b>${esc(top.r.title)}</b> · ${Math.min(100,Math.round(b/top.r.cost*100))} %</div><div class="bar"><i style="width:${Math.min(100,b/top.r.cost*100)}%"></i></div></div>`:''}
   </div></section>`}
 
+const notDone=(tk,i)=>`<button class="btn sm bad" data-a="missed" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">${i.p.startsWith('x')?'Hylkää':`Ei tehty${tk.penalty?` −${tk.penalty}`:''}`}</button>`;
 function taskRow(o,m,parentMode){const{tk,i}=o,t=today();const P=parentMode;
   const late=(i.p.startsWith('x')?false:due(tk,i.p)<t);const future=!i.p.startsWith('x')&&i.p>t;
   let right='',chip='';
   switch(i.status){
     case'approved':chip=`<span class="chip ok">+${i.pts??tk.points} hyväksytty</span>`;break;
     case'submitted':chip=`<span class="chip wait">Odottaa tarkistusta</span>`;
-      if(P)right=`<button class="btn sm ok" data-a="approve" data-k="${esc(i.k)}">Hyväksy</button><button class="btn sm ghost" data-a="sendback" data-k="${esc(i.k)}">Palauta</button>`;break;
+      if(P)right=`<button class="btn sm ok" data-a="approve" data-k="${esc(i.k)}">Hyväksy</button><button class="btn sm ghost" data-a="sendback" data-k="${esc(i.k)}">Palauta</button>${notDone(tk,i)}`;break;
     case'missed':chip=`<span class="chip bad">${tk.penalty?`−${tk.penalty} `:''}jäi tekemättä</span>`;break;
     case'excused':chip=`<span class="chip">Vapautettu</span>`;break;
     default:
       if(future)chip=`<span class="chip">Tulossa</span>`;
-      else if(P){right=`<button class="btn sm ok" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Tehty</button>`+(late&&tk.review?`<button class="btn sm bad" data-a="missed" data-k="${esc(i.k)}" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Tekemättä${tk.penalty?` −${tk.penalty}`:''}</button><button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button>`:'')}
+      else if(P){right=`<button class="btn sm ok" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Tehty</button>${notDone(tk,i)}<button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button>`}
       else right=`<button class="btn" data-a="done" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Tein tämän!</button>`;
       if(late)chip=`<span class="chip bad">Myöhässä</span>`;
   }
@@ -342,9 +343,9 @@ function historyView(m){const ws=weekOf(today());const w=weekNet(m.id,ws);
 /* ----- parent views ----- */
 function reviewView(){const q=queue().sort((a,b)=>(a.day||a.p)<(b.day||b.p)?1:-1),rq=redeemQ(),od=overdue();
   return `<div class="sec"><h2>Tarkastettavat (${q.length})</h2>${q.length>1?'<button class="btn sm ok" data-a="approveAll">Hyväksy kaikki</button>':''}</div>
-  <div class="list">${q.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${i.p.startsWith('x')?'lisätehtävä '+dm(i.day):fmtDay(i.p)} · +${tk.points}</div></div><div class="btns"><button class="btn sm ok" data-a="approve" data-k="${esc(i.k)}">Hyväksy</button><button class="btn sm ghost" data-a="sendback" data-k="${esc(i.k)}">Palauta</button></div></div>`}).join('')||'<div class="empty">Ei tarkastettavaa. Hienoa!</div>'}</div>
+  <div class="list">${q.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${i.p.startsWith('x')?'lisätehtävä '+dm(i.day):fmtDay(i.p)} · +${tk.points}</div></div><div class="btns"><button class="btn sm ok" data-a="approve" data-k="${esc(i.k)}">Hyväksy</button><button class="btn sm ghost" data-a="sendback" data-k="${esc(i.k)}">Palauta</button>${notDone(tk,i)}</div></div>`}).join('')||'<div class="empty">Ei tarkastettavaa. Hienoa!</div>'}</div>
   ${rq.length?`<h2>Palkintopyynnöt</h2><div class="list">${rq.map(x=>{const r=S.rewards.find(r=>r.id===x.r),m=M(x.m);if(!r)return'';return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(r.emoji)} ${esc(r.title)}</div><div class="sub">${esc(m.name)} · −${num(r.cost)} pistettä (saldo ${num(balance(m.id))})</div></div><div class="btns"><button class="btn sm ok" data-a="rok" data-id="${esc(x.id)}">Myönnä</button><button class="btn sm ghost" data-a="rno" data-id="${esc(x.id)}">Hylkää</button></div></div>`}).join('')}</div>`:''}
-  ${od.length?`<h2>Jäi tekemättä? (${od.length})</h2><p class="meta" style="margin-top:-4px">Viimeisen viikon tehtävät, joita ei merkitty tehdyiksi. Päätä, tuleeko miinusta.</p><div class="list">${od.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${tk.st==='weekly'?'viime viikko':fmtDay(i.p)}</div></div><div class="btns"><button class="btn sm bad" data-a="missed" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Miinus${tk.penalty?` −${tk.penalty}`:''}</button><button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button><button class="btn sm ghost" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Oli tehty</button></div></div>`}).join('')}</div>`:''}`}
+  ${od.length?`<h2>Jäi tekemättä? (${od.length})</h2><p class="meta" style="margin-top:-4px">Viimeisen viikon tehtävät, joita ei merkitty tehdyiksi. Päätä, tuleeko miinusta.</p><div class="list">${od.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${tk.st==='weekly'?'viime viikko':fmtDay(i.p)}</div></div><div class="btns"><button class="btn sm ok" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Oli tehty</button>${notDone(tk,i)}<button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button></div></div>`}).join('')}</div>`:''}`}
 
 function familyView(){return dayNav()+S.members.map(m=>{const d=dayTasks(m.id,ui.date),w=periodTasks(m.id,ui.date);
   return `<div class="sec" style="margin-top:22px">${av(m)}<h2 style="margin:0">${esc(m.name)} <span class="meta" style="font-family:Nunito;font-size:15px">${num(balance(m.id))} p</span></h2><button class="btn sm ok" data-a="adj" data-m="${esc(m.id)}" data-s="1">+ Bonus</button><button class="btn sm bad" data-a="adj" data-m="${esc(m.id)}" data-s="-1">− Miinus</button></div>
@@ -415,7 +416,7 @@ const A={
  approve(d){approve(S.inst[d.k]);toast('Hyväksytty')},
  approveAll(){queue().forEach(i=>approve(i));toast('Kaikki hyväksytty')},
  pdone(d){const i=inst(d.t,d.m,d.p);i.day=today();approve(i);toast('Merkitty tehdyksi')},
- missed(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);i.status='missed';i.done=today();addL(i.m,-tk.penalty,'penalty','Jäi tekemättä: '+tk.title);toast(tk.penalty?`−${tk.penalty} pistettä`:'Merkitty tekemättömäksi')},
+ missed(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);i.status='missed';i.done=today();addL(i.m,i.p.startsWith('x')?0:-tk.penalty,'penalty','Jäi tekemättä: '+tk.title);toast(tk.penalty&&!i.p.startsWith('x')?`Ei tehty: −${tk.penalty} pistettä`:'Merkitty tekemättömäksi')},
  excuse(d){const i=inst(d.t,d.m,d.p);i.status='excused';toast('Vapautettu')},
  sendback(d){modal(`<h3>Palauta korjattavaksi</h3><form data-f="sendback" data-k="${esc(d.k)}"><label class="f">Mitä pitää vielä tehdä?<input type="text" name="note" placeholder="Esim. vaatteet vielä lattialla"></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Palauta</button></div></form>`)},
  adj(d){const m=M(d.m),p=d.s==='1';modal(`<h3>${p?'Bonuspisteet':'Miinuspisteet'}: ${esc(m.name)}</h3><form data-f="adj" data-m="${esc(m.id)}" data-s="${d.s}"><label class="f">Pisteitä<input type="number" name="amt" min="1" value="${p?20:10}" required></label><label class="f">Syy<input type="text" name="why" placeholder="${p?'Esim. auttoi pyytämättä':'Esim. sotkut jäivät siivoamatta'}" required></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ${p?'ok':'bad'}">${p?'Anna bonus':'Vähennä'}</button></div></form>`)},
