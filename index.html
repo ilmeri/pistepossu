@@ -219,13 +219,16 @@ function due(tk,p){if(tk.st==='weekly')return addDays(p,6);if(tk.st==='every')re
 function schedText(tk){if(tk.kind==='extra')return `Lisätehtävä · ${tk.limit?`max ${tk.limit}/vko`:'rajaton'}`;
   return{daily:'Joka päivä',days:(tk.days||[]).map(d=>DN[d]).join(', ')||'ei päiviä',weekly:'Kerran viikossa',every:`${tk.every} päivän välein`,once:tk.date?`Kerran ${dm(tk.date)}`:'Kerran'}[tk.st]}
 
-function approve(i,day){const tk=T(i.t);i.status='approved';i.done=day||today();i.pts=tk.points;addL(i.m,tk.points,'task',tk.title+(i.p.startsWith('x')?' (lisätehtävä)':''),i.done)}
+function approve(i,day){const tk=T(i.t);i.status='approved';i.done=day||today();i.pts=ptsFor(tk,i.m);addL(i.m,i.pts,'task',tk.title+(i.p.startsWith('x')?' (lisätehtävä)':''),i.done)}
 function perWeek(tk){if(tk.active===false||tk.kind!=='chore')return 0;switch(tk.st){case'daily':return 7;case'days':return(tk.days||[]).length;case'weekly':return 1;case'every':return 7/(tk.every||7);case'once':{const w=weekOf(today());return tk.date>=w&&tk.date<=addDays(w,6)?1:0}}return 0}
-function weekMax(m){return S.tasks.reduce((s,tk)=>tk.who.includes(m)?s+tk.points*perWeek(tk):s,0)}
+const ptsFor=(tk,m)=>tk.pts?.[m]??tk.points;
+const penFor=(tk,m)=>tk.pen?.[m]??(tk.pts?.[m]!=null&&tk.points?Math.round((tk.penalty||0)*tk.pts[m]/tk.points):(tk.penalty||0));
+function weekMax(m){return S.tasks.reduce((s,tk)=>tk.who.includes(m)?s+ptsFor(tk,m)*perWeek(tk):s,0)}
+const ptsText=tk=>{const ks=tk.who.map(M).filter(m=>m&&m.role==='child');return tk.pts&&ks.some(m=>ptsFor(tk,m.id)!==tk.points)?ks.map(m=>`${m.name} +${ptsFor(tk,m.id)}${penFor(tk,m.id)?`/−${penFor(tk,m.id)}`:''}`).join(', '):`+${tk.points}${tk.penalty?` / −${tk.penalty}`:''}`};
 const kidAvgMax=()=>{const k=kids().map(m=>weekMax(m.id)).filter(x=>x>0);return k.length?k.reduce((a,b)=>a+b,0)/k.length:0};
 function toCent(){const f=S.settings.cents;if(!f||f===1)return 0;const r=x=>Math.round(x*f);
   for(const e of S.ledger)e.amt=r(e.amt);for(const i of Object.values(S.inst))if(i.pts!=null)i.pts=r(i.pts);
-  for(const tk of S.tasks){tk.points=r(tk.points);tk.penalty=r(tk.penalty||0)}for(const rw of S.rewards)rw.cost=r(rw.cost);S.settings.cents=1;return f}
+  for(const tk of S.tasks){tk.points=r(tk.points);tk.penalty=r(tk.penalty||0);for(const k of['pts','pen'])if(tk[k])for(const id in tk[k])tk[k][id]=r(tk[k][id])}for(const rw of S.rewards)rw.cost=r(rw.cost);S.settings.cents=1;return f}
 function balance(m){return S.ledger.reduce((s,e)=>e.m===m?s+e.amt:s,0)}
 function earned(m){return S.ledger.reduce((s,e)=>e.m===m&&e.amt>0&&(e.kind==='task'||e.kind==='bonus')?s+e.amt:s,0)}
 function level(m){const e=earned(m)*S.settings.cents/5;let i=0;while(i<LEVELS.length-1&&e>=LEVELS[i+1][0])i++;const lo=LEVELS[i][0],hi=LEVELS[i+1]?.[0];return{n:i+1,name:LEVELS[i][1],pct:hi?(e-lo)/(hi-lo)*100:100,next:hi?Math.ceil((hi-e)*5/S.settings.cents):0}}
@@ -295,7 +298,7 @@ function hero(m){const b=balance(m.id),l=level(m.id),st=streak(m.id);
   ${top?`<div style="margin-top:10px"><div class="meta">Säästät: <b>${esc(top.r.title)}</b> · ${Math.min(100,Math.round(b/top.r.cost*100))} %</div><div class="bar"><i style="width:${Math.min(100,b/top.r.cost*100)}%"></i></div></div>`:''}
   </div></section>`}
 
-const notDone=(tk,i)=>`<button class="btn sm bad" data-a="missed" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">${i.p.startsWith('x')?'Hylkää':`Ei tehty${tk.penalty?` −${tk.penalty}`:''}`}</button>`;
+const notDone=(tk,i)=>`<button class="btn sm bad" data-a="missed" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">${i.p.startsWith('x')?'Hylkää':`Ei tehty${penFor(tk,i.m)?` −${penFor(tk,i.m)}`:''}`}</button>`;
 function taskRow(o,m,parentMode){const{tk,i}=o,t=today();const P=parentMode;
   const late=(i.p.startsWith('x')?false:due(tk,i.p)<t);const future=!i.p.startsWith('x')&&i.p>t;
   let right='',chip='';
@@ -303,7 +306,7 @@ function taskRow(o,m,parentMode){const{tk,i}=o,t=today();const P=parentMode;
     case'approved':chip=`<span class="chip ok">+${i.pts??tk.points} hyväksytty</span>`;break;
     case'submitted':chip=`<span class="chip wait">Odottaa tarkistusta</span>`;
       if(P)right=`<button class="btn sm ok" data-a="approve" data-k="${esc(i.k)}">Hyväksy</button><button class="btn sm ghost" data-a="sendback" data-k="${esc(i.k)}">Palauta</button>${notDone(tk,i)}`;break;
-    case'missed':chip=`<span class="chip bad">${tk.penalty?`−${tk.penalty} `:''}jäi tekemättä</span>`;break;
+    case'missed':chip=`<span class="chip bad">${penFor(tk,i.m)?`−${penFor(tk,i.m)} `:''}jäi tekemättä</span>`;break;
     case'excused':chip=`<span class="chip">Vapautettu</span>`;break;
     default:
       if(future)chip=`<span class="chip">Tulossa</span>`;
@@ -311,7 +314,7 @@ function taskRow(o,m,parentMode){const{tk,i}=o,t=today();const P=parentMode;
       else right=`<button class="btn" data-a="done" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Tein tämän!</button>`;
       if(late)chip=`<span class="chip bad">Myöhässä</span>`;
   }
-  const sub=tk.st==='weekly'?`Tämän viikon aikana · ${tk.points} p`:tk.st==='every'?`Viimeistään ${dm(due(tk,i.p))} · ${tk.points} p`:`${tk.points} pistettä${tk.penalty?` · tekemättä −${tk.penalty}`:''}`;
+  const pp=ptsFor(tk,i.m),pn=penFor(tk,i.m);const sub=tk.st==='weekly'?`Tämän viikon aikana · ${pp} p`:tk.st==='every'?`Viimeistään ${dm(due(tk,i.p))} · ${pp} p`:`${pp} pistettä${pn?` · tekemättä −${pn}`:''}`;
   return `<div class="row ${i.status==='approved'?'done':''}"><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${sub}</div>${i.note&&i.status==='open'?`<div class="note">Korjattavaa: ${esc(i.note)}</div>`:''}${chip?`<div class="chips">${chip}</div>`:''}</div>${right?`<div class="btns">${right}</div>`:''}</div>`}
 
 function dayNav(){return `<div class="daynav"><button class="round" data-a="day" data-d="-1" aria-label="Edellinen päivä">‹</button><h2>${fmtDay(ui.date)}</h2><button class="round" data-a="day" data-d="1" aria-label="Seuraava päivä">›</button></div>${ui.date!==today()?`<p style="text-align:center;margin:0"><button class="btn sm ghost" data-a="day" data-d="0">Takaisin tähän päivään</button></p>`:''}`}
@@ -325,7 +328,7 @@ function extraView(m,compact){const t=today(),ws=weekOf(t);const ex=S.tasks.filt
   const mine=Object.values(S.inst).filter(i=>i.m===m.id&&i.p.startsWith('x')&&T(i.t)&&(i.day||'')>=ws);
   if(compact&&!ex.length)return'';
   return `<h2>Lisätehtävät</h2><p class="meta" style="margin-top:-4px">Vapaaehtoisia töitä, joista saa lisäpisteitä.</p><div class="list">${ex.map(tk=>{const used=mine.filter(i=>i.t===tk.id).length;const full=tk.limit&&used>=tk.limit;
-    return `<div class="row"><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">+${tk.points} pistettä · ${tk.limit?`tällä viikolla ${used}/${tk.limit}`:`tehty tällä viikolla ${used}`}</div></div><div class="btns"><button class="btn" data-a="extra" data-t="${esc(tk.id)}" ${full?'disabled':''}>${full?'Viikon kiintiö täynnä':'Tein tämän!'}</button></div></div>`}).join('')||'<div class="empty">Ei lisätehtäviä vielä.</div>'}</div>
+    return `<div class="row"><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">+${ptsFor(tk,m.id)} pistettä · ${tk.limit?`tällä viikolla ${used}/${tk.limit}`:`tehty tällä viikolla ${used}`}</div></div><div class="btns"><button class="btn" data-a="extra" data-t="${esc(tk.id)}" ${full?'disabled':''}>${full?'Viikon kiintiö täynnä':'Tein tämän!'}</button></div></div>`}).join('')||'<div class="empty">Ei lisätehtäviä vielä.</div>'}</div>
   ${mine.length?`<h2>Tällä viikolla tehdyt</h2><div class="list">${mine.sort((a,b)=>a.p<b.p?1:-1).map(i=>taskRow({tk:T(i.t),i},m,false)).join('')}</div>`:''}`}
 
 function goalsView(m,compact){const rs=S.rewards.filter(r=>r.who.includes(m.id));const pc=pace(m.id);
@@ -346,7 +349,7 @@ function historyView(m){const ws=weekOf(today());const w=weekNet(m.id,ws);
 /* ----- parent views ----- */
 function reviewView(){const q=queue().sort((a,b)=>(a.day||a.p)<(b.day||b.p)?1:-1),rq=redeemQ(),od=overdue();
   return `<div class="sec"><h2>Tarkastettavat (${q.length})</h2>${q.length>1?'<button class="btn sm ok" data-a="approveAll">Hyväksy kaikki</button>':''}</div>
-  <div class="list">${q.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${i.p.startsWith('x')?'lisätehtävä '+dm(i.day):fmtDay(i.p)} · +${tk.points}</div></div><div class="btns"><button class="btn sm ok" data-a="approve" data-k="${esc(i.k)}">Hyväksy</button><button class="btn sm ghost" data-a="sendback" data-k="${esc(i.k)}">Palauta</button>${notDone(tk,i)}</div></div>`}).join('')||'<div class="empty">Ei tarkastettavaa. Hienoa!</div>'}</div>
+  <div class="list">${q.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${i.p.startsWith('x')?'lisätehtävä '+dm(i.day):fmtDay(i.p)} · +${ptsFor(tk,i.m)}</div></div><div class="btns"><button class="btn sm ok" data-a="approve" data-k="${esc(i.k)}">Hyväksy</button><button class="btn sm ghost" data-a="sendback" data-k="${esc(i.k)}">Palauta</button>${notDone(tk,i)}</div></div>`}).join('')||'<div class="empty">Ei tarkastettavaa. Hienoa!</div>'}</div>
   ${rq.length?`<h2>Palkintopyynnöt</h2><div class="list">${rq.map(x=>{const r=S.rewards.find(r=>r.id===x.r),m=M(x.m);if(!r)return'';return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(r.emoji)} ${esc(r.title)}</div><div class="sub">${esc(m.name)} · −${num(r.cost)} pistettä (saldo ${num(balance(m.id))})</div></div><div class="btns"><button class="btn sm ok" data-a="rok" data-id="${esc(x.id)}">Myönnä</button><button class="btn sm ghost" data-a="rno" data-id="${esc(x.id)}">Hylkää</button></div></div>`}).join('')}</div>`:''}
   ${od.length?`<h2>Jäi tekemättä? (${od.length})</h2><p class="meta" style="margin-top:-4px">Viimeisen viikon tehtävät, joita ei merkitty tehdyiksi. Päätä, tuleeko miinusta.</p><div class="list">${od.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${tk.st==='weekly'?'viime viikko':fmtDay(i.p)}</div></div><div class="btns"><button class="btn sm ok" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Oli tehty</button>${notDone(tk,i)}<button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button></div></div>`}).join('')}</div>`:''}`}
 
@@ -362,15 +365,14 @@ function moneyView(){const ws=weekOf(ui.date);
    return `<div class="card" style="margin-top:12px"><div class="sec">${av(m)}<h3 style="flex:1">${esc(m.name)}</h3><button class="btn" data-a="payout" data-m="${esc(m.id)}" data-w="${ws}">Maksa viikkoraha</button></div>
    <div class="kv"><div><b class="plus">+${num(w.plus)}</b><span>ansaittu</span></div><div><b class="minus">−${num(w.minus)}</b><span>miinukset</span></div><div><b>${eur(Math.max(0,w.net))}</b><span>viikon tienesti</span></div><div><b>${w.paid?eur(w.paid):'–'}</b><span>maksettu</span></div><div><b>${num(b)}</b><span>saldo (${eur(Math.max(0,b))})</span></div></div></div>`}).join('')||'<div class="empty">Lisää lapsi Asetuksista.</div>'}`}
 
-function sizing(){const ks=kids();if(!ks.length)return'';const avg=kidAvgMax();
-  return `<div class="card" style="margin-top:12px"><h3>Täysi viikko</h3><p class="meta" style="margin:4px 0 8px">Paljonko viikkorahaa kertyy, jos kaikki aikataulutetut tehtävät tehdään. Lisätehtävät tulevat tämän päälle.</p>
-  ${ks.map(m=>{const mx=weekMax(m.id);return `<div class="lg"><span>${esc(m.emoji)} ${esc(m.name)}</span><b>${num(mx)} p = ${eur(mx)}</b></div>`}).join('')}
-  <form data-f="sizing" style="margin-top:12px"><div class="two"><label class="f">Täyden viikon viikkoraha (€)<input type="number" name="eur" min="0.5" step="0.5" value="${avg?Math.round(avg*S.settings.cents/100*2)/2:10}" required></label>
-  <label class="f">Pisteet tasalukuina<select name="step"><option value="10" selected>10, 20, 30…</option><option value="5">5, 10, 15…</option><option value="1">mikä tahansa</option></select></label></div>
-  <div class="btns" style="justify-content:flex-start"><button class="btn" name="mode" value="points">Jaa pisteet tehtäville</button><button class="btn ghost" name="mode" value="cents">Muuta pisteen arvoa</button></div>
-  <p class="hint"><b>Jaa pisteet tehtäville</b> muuttaa lasten tehtävien ja lisätehtävien pisteet (myös miinukset) tasaluvuiksi niin, että täysi viikko vastaa summaa. Tehtävien keskinäiset suhteet säilyvät suunnilleen, ja saldojen ja palkintojen euroarvo pysyy ennallaan.<br><b>Muuta pisteen arvoa</b> pitää tehtävien pisteet ennallaan mutta muuttaa sitä, paljonko yksi piste on rahaa. Silloin myös säästöjen ja palkintojen euroarvo muuttuu.${ks.length>1?'<br>Jos lapsilla on eri määrä tehtäviä, summa lasketaan heidän keskiarvostaan. Enemmän töitä tekevä saa enemmän.':''}</p></form></div>`}
+function sizing(){const ks=kids();if(!ks.length)return'';
+  return `<div class="card" style="margin-top:12px"><h3>Viikkoraha lapsittain</h3><p class="meta" style="margin:4px 0 8px">Paljonko rahaa kertyy täydestä viikosta, eli jos kaikki aikataulutetut tehtävät tehdään. Lisätehtävät tulevat tämän päälle.</p>
+  <form data-f="sizing">${ks.map(m=>{const mx=weekMax(m.id);const tgt=m.weekly??(mx?Math.round(mx*S.settings.cents/100*2)/2:'');return `<div class="two" style="grid-template-columns:minmax(0,1fr) 120px;align-items:end;border-bottom:1px solid var(--line);padding:6px 0"><div><b>${esc(m.emoji)} ${esc(m.name)}</b><div class="meta">Nyt ${num(mx)} p = ${eur(mx)}${m.weekly!=null&&Math.abs(mx*S.settings.cents/100-m.weekly)>0.004?` <span class="chip wait">tavoite ${eur(m.weekly*100/S.settings.cents)}</span>`:''}</div></div><label class="f" style="margin:0">Tavoite €<input type="number" name="w_${esc(m.id)}" min="0" step="0.1" value="${tgt}" inputmode="decimal"></label></div>`}).join('')}
+  <label class="f" style="margin-top:12px">Pisteet tasalukuina<select name="step"><option value="10" selected>10, 20, 30…</option><option value="5">5, 10, 15…</option><option value="1">mikä tahansa</option></select></label>
+  <button class="btn">Jaa pisteet tehtäville</button>
+  <p class="hint">Sovellus muuttaa lasten tehtävien ja lisätehtävien pisteet (myös miinukset) niin, että jokaisen täysi viikko vastaa hänen summaansa. Yhteisille tehtäville tulee tarvittaessa lapsikohtaiset pisteet. Tehtävien keskinäiset suhteet säilyvät suunnilleen, ja saldojen ja palkintojen euroarvo pysyy ennallaan.</p></form></div>`}
 function tasksAdmin(){const g=[['Kotityöt (lapset)',t=>t.kind==='chore'&&t.who.some(id=>M(id)?.role==='child')],['Aikuisten tehtävät',t=>t.kind==='chore'&&!t.who.some(id=>M(id)?.role==='child')],['Lisätehtävät',t=>t.kind==='extra']];
-  return `<div class="sec"><h2>Tehtävät</h2><button class="btn" data-a="editTask">+ Uusi tehtävä</button></div>`+g.map(([n,f])=>{const l=S.tasks.filter(f);return `<h2 style="font-size:18px">${n}</h2><div class="list">${l.map(tk=>`<div class="row" ${tk.active===false?'style="opacity:.5"':''}><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${schedText(tk)} · +${tk.points}${tk.penalty?` / −${tk.penalty}`:''}${perWeek(tk)&&tk.who.some(id=>M(id)?.role==='child')?` · ≈ ${eur(tk.points*perWeek(tk))}/vko`:''}${tk.review?'':' · ei tarkastusta'}</div><div class="chips">${tk.who.map(id=>M(id)).filter(Boolean).map(m=>`<span class="chip">${esc(m.emoji)} ${esc(m.name)}</span>`).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editTask" data-id="${esc(tk.id)}">Muokkaa</button></div></div>`).join('')||'<div class="empty">Ei tehtäviä.</div>'}</div>`}).join('')}
+  return `<div class="sec"><h2>Tehtävät</h2><button class="btn" data-a="editTask">+ Uusi tehtävä</button></div>`+g.map(([n,f])=>{const l=S.tasks.filter(f);return `<h2 style="font-size:18px">${n}</h2><div class="list">${l.map(tk=>`<div class="row" ${tk.active===false?'style="opacity:.5"':''}><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${schedText(tk)} · ${esc(ptsText(tk))}${perWeek(tk)&&tk.who.some(id=>M(id)?.role==='child')?` · ≈ ${tk.pts?tk.who.map(M).filter(m=>m&&m.role==='child').map(m=>esc(m.name)+' '+eur(ptsFor(tk,m.id)*perWeek(tk))).join(', '):eur(tk.points*perWeek(tk))}/vko`:''}${tk.review?'':' · ei tarkastusta'}</div><div class="chips">${tk.who.map(id=>M(id)).filter(Boolean).map(m=>`<span class="chip">${esc(m.emoji)} ${esc(m.name)}</span>`).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editTask" data-id="${esc(tk.id)}">Muokkaa</button></div></div>`).join('')||'<div class="empty">Ei tehtäviä.</div>'}</div>`}).join('')}
 
 function rewardsAdmin(){return `<div class="sec"><h2>Palkinnot ja säästötavoitteet</h2><button class="btn" data-a="editReward">+ Uusi</button></div>
   <div class="list">${S.rewards.map(r=>`<div class="row"><span class="ico">${esc(r.emoji)}</span><div class="grow"><div class="ttl">${esc(r.title)}</div><div class="sub">${num(r.cost)} pistettä (${eur(r.cost)})${r.repeat?' · toistuva':''}${(r.reqs||[]).filter(q=>T(q.t)).map(q=>` · ${q.n}× ${esc(T(q.t).title)}`).join('')}</div><div class="chips">${r.who.map(id=>M(id)).filter(Boolean).map(m=>{const s=rewardState(r,m.id);return `<span class="chip ${s.done?'ok':''}">${esc(m.emoji)} ${Math.min(100,Math.round(s.b/r.cost*100))} %</span>`}).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editReward" data-id="${esc(r.id)}">Muokkaa</button></div></div>`).join('')||'<div class="empty">Ei palkintoja.</div>'}</div>`}
@@ -415,12 +417,12 @@ const A={
  pick(d){const m=M(d.m);if(m.role==='parent'&&S.settings.pin){modal(`<h3>Aikuisen PIN</h3><form data-f="pin" data-m="${esc(m.id)}"><input type="password" inputmode="numeric" name="pin" autocomplete="off"><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Avaa</button></div></form>`);return}ui.who=m.id;ui.tab='';ui.date=today()},
  logout(){ui.who=null},tab(d){ui.tab=d.t;scrollTo(0,0)},
  day(d){ui.date=d.d==='0'?today():addDays(ui.date,+d.d)},
- done(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);delete i.note;i.day=today();if(!tk.review){approve(i);toast(`+${tk.points} pistettä!`);confetti();M(d.m).seen=Date.now()}else{i.status='submitted';toast('Hienoa! Aikuinen tarkistaa tämän pian.');confetti()}},
- extra(d){const tk=T(d.t),m=ui.who,i=inst(d.t,m,'x'+Date.now());i.day=today();if(!tk.review){approve(i);me().seen=Date.now();toast(`+${tk.points} pistettä!`)}else{i.status='submitted';toast('Lähetetty tarkistettavaksi!')}confetti()},
+ done(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);delete i.note;i.day=today();if(!tk.review){approve(i);toast(`+${i.pts} pistettä!`);confetti();M(d.m).seen=Date.now()}else{i.status='submitted';toast('Hienoa! Aikuinen tarkistaa tämän pian.');confetti()}},
+ extra(d){const tk=T(d.t),m=ui.who,i=inst(d.t,m,'x'+Date.now());i.day=today();if(!tk.review){approve(i);me().seen=Date.now();toast(`+${i.pts} pistettä!`)}else{i.status='submitted';toast('Lähetetty tarkistettavaksi!')}confetti()},
  approve(d){approve(S.inst[d.k]);toast('Hyväksytty')},
  approveAll(){queue().forEach(i=>approve(i));toast('Kaikki hyväksytty')},
  pdone(d){const i=inst(d.t,d.m,d.p);i.day=today();approve(i);toast('Merkitty tehdyksi')},
- missed(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);i.status='missed';i.done=today();addL(i.m,i.p.startsWith('x')?0:-tk.penalty,'penalty','Jäi tekemättä: '+tk.title);toast(tk.penalty&&!i.p.startsWith('x')?`Ei tehty: −${tk.penalty} pistettä`:'Merkitty tekemättömäksi')},
+ missed(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);i.status='missed';i.done=today();const pn=i.p.startsWith('x')?0:penFor(tk,i.m);addL(i.m,-pn,'penalty','Jäi tekemättä: '+tk.title);toast(pn?`Ei tehty: −${pn} pistettä`:'Merkitty tekemättömäksi')},
  excuse(d){const i=inst(d.t,d.m,d.p);i.status='excused';toast('Vapautettu')},
  sendback(d){modal(`<h3>Palauta korjattavaksi</h3><form data-f="sendback" data-k="${esc(d.k)}"><label class="f">Mitä pitää vielä tehdä?<input type="text" name="note" placeholder="Esim. vaatteet vielä lattialla"></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Palauta</button></div></form>`)},
  adj(d){const m=M(d.m),p=d.s==='1';modal(`<h3>${p?'Bonuspisteet':'Miinuspisteet'}: ${esc(m.name)}</h3><form data-f="adj" data-m="${esc(m.id)}" data-s="${d.s}"><label class="f">Pisteitä<input type="number" name="amt" min="1" value="${p?20:10}" required></label><label class="f">Syy<input type="text" name="why" placeholder="${p?'Esim. auttoi pyytämättä':'Esim. sotkut jäivät siivoamatta'}" required></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ${p?'ok':'bad'}">${p?'Anna bonus':'Vähennä'}</button></div></form>`)},
@@ -436,6 +438,7 @@ const A={
   <div class="two" style="grid-template-columns:80px 1fr"><label class="f">Kuvake<input type="text" name="emoji" value="${esc(tk.emoji)}" maxlength="4"></label><label class="f">Nimi<input type="text" name="title" value="${esc(tk.title)}" required></label></div>
   <label class="f">Tyyppi<select name="kind"><option value="chore" ${tk.kind==='chore'?'selected':''}>Aikataulutettu tehtävä</option><option value="extra" ${tk.kind==='extra'?'selected':''}>Lisätehtävä (vapaaehtoinen)</option></select></label>
   <div class="two"><label class="f">Pisteet<input type="number" name="points" min="0" value="${tk.points}"></label><label class="f o-sched">Miinus jos jää tekemättä<input type="number" name="penalty" min="0" value="${tk.penalty||0}"></label><label class="f opt o-extra">Max kertaa / viikko (0 = rajaton)<input type="number" name="limit" min="0" value="${tk.limit||0}"></label></div>
+  ${kids().length>1?`<div class="f"><span>Lapsikohtaiset pisteet <span class="meta">(tyhjä = sama kuin yllä)</span></span><div class="two">${kids().map(k=>`<label class="f" style="margin:0">${esc(k.emoji)} ${esc(k.name)}<input type="number" min="0" name="pk_${esc(k.id)}" value="${tk.pts?.[k.id]!=null&&tk.pts[k.id]!==tk.points?tk.pts[k.id]:''}" placeholder="${tk.points}"></label>`).join('')}</div></div>`:''}
   <label class="f o-sched">Milloin<select name="st">${[['daily','Joka päivä'],['days','Tiettyinä viikonpäivinä'],['weekly','Kerran viikossa (milloin vain)'],['every','Harvemmin, N päivän välein'],['once','Kerran, tiettynä päivänä']].map(([v,l])=>`<option value="${v}" ${tk.st===v?'selected':''}>${l}</option>`).join('')}</select></label>
   <div class="f opt o-days"><div class="checks">${DN.map((n,i)=>`<label><input type="checkbox" name="days" value="${i}" ${(tk.days||[]).includes(i)?'checked':''}>${n}</label>`).join('')}</div></div>
   <div class="two opt o-every"><label class="f">Päivän välein<input type="number" name="every" min="2" value="${tk.every||30}"></label><label class="f">Alkaen<input type="date" name="start" value="${esc(tk.start||today())}"></label></div>
@@ -479,7 +482,8 @@ const F={
  adj(f){const a=Math.abs(+f.elements.amt.value)*(+f.dataset.s);addL(f.dataset.m,a,a>0?'bonus':'penalty',f.elements.why.value);close();toast(a>0?`+${a} pistettä`:`${a} pistettä`)},
  payout(f){const p=Math.max(0,Math.round(+f.elements.pts.value));if(p){S.ledger.push({id:uid(),m:f.dataset.m,amt:-p,kind:'payout',why:`Viikkoraha ${eur(p)}`,day:addDays(f.dataset.w,6)<today()?addDays(f.dataset.w,6):today(),ts:Date.now()})}close();toast(`Maksettu ${eur(p)}`)},
  task(f){const g=n=>[...f.querySelectorAll(`[name=${n}]:checked`)].map(x=>x.value);const o={title:f.elements.title.value.trim(),emoji:f.elements.emoji.value||'⭐',points:+f.elements.points.value||0,penalty:+f.elements.penalty.value||0,kind:f.elements.kind.value,st:f.elements.st.value,days:g('days').map(Number),every:Math.max(2,+f.elements.every.value||30),start:f.elements.start.value||today(),date:f.elements.date.value||today(),limit:+f.elements.limit.value||0,who:g('who'),review:f.elements.review.checked};
-  if(!o.who.length){toast('Valitse ainakin yksi tekijä');return false}const id=f.dataset.id;if(id)Object.assign(T(id),o);else S.tasks.push({id:uid(),created:today(),...o});close();toast('Tallennettu')},
+  if(!o.who.length){toast('Valitse ainakin yksi tekijä');return false}
+  const pk={};for(const k of kids()){const v=f.elements['pk_'+k.id]?.value;if(v!==''&&v!=null&&+v!==o.points)pk[k.id]=Math.max(0,Math.round(+v))}o.pts=Object.keys(pk).length?pk:undefined;o.pen=undefined;const id=f.dataset.id;if(id)Object.assign(T(id),o);else S.tasks.push({id:uid(),created:today(),...o});close();toast('Tallennettu')},
  reward(f){const who=[...f.querySelectorAll('[name=who]:checked')].map(x=>x.value);const reqs=[0,1,2].map(i=>({t:f.elements['rt'+i].value,n:+f.elements['rn'+i].value||1})).filter(q=>q.t);
   const o={title:f.elements.title.value.trim(),emoji:f.elements.emoji.value||'🎁',cost:Math.max(1,+f.elements.cost.value||1),who,reqs,repeat:f.elements.repeat.checked};const id=f.dataset.id;
   if(id)Object.assign(S.rewards.find(r=>r.id===id),o);else S.rewards.push({id:uid(),created:today(),...o});close();toast('Tallennettu')},
@@ -490,28 +494,35 @@ const F={
  join(f){const c=f.elements.code.value.trim().toLowerCase().replace(/.*perhe=/,'');(async()=>{try{await joinFamily(c);render();toast('Liitytty perheeseen!')}catch(e){toast('Perhettä ei löytynyt. Tarkista koodi.')}})();return false},
  importNew(f){let o;try{o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0}catch(e){toast('Varmuuskopio ei kelpaa');return false}(async()=>{try{if(cloud)await createFamily(o);else{S=o;save()}render();toast('Tiedot siirretty!')}catch(e){toast('Tallennus epäonnistui. Yritä uudelleen.')}})();return false},
  danger(f){if(f.elements.w.value.trim().toUpperCase()!==WORD){toast(`Kirjoita ${WORD}`);return false}close();DANGER[f.dataset.act](f.dataset.id)},
- sizing(f,e){const target=+f.elements.eur.value;const mode=e.submitter?.value||'points';const avg=kidAvgMax();if(!avg){toast('Lapsilla ei ole aikataulutettuja tehtäviä');return false}
-  if(mode==='cents'){S.settings.cents=Math.max(0.1,Math.round(target*100/avg*10)/10);toast(`1 piste = ${S.settings.cents} snt`)}
-  else{const conv=toCent();const step=+f.elements.step.value||1,goal=target*100/S.settings.cents;
-   if(Math.abs(goal/step-Math.round(goal/step))>1e-9){toast(`Summa ei mene tasan: ${eur(step)} on pienin askel. Valitse toinen summa tai pyöristys.`);return false}
-   const ks=kids().filter(m=>weekMax(m.id)>0),ts=S.tasks.filter(tk=>tk.who.some(id=>M(id)?.role==='child'));
-   const avg2=kidAvgMax();const ratio=new Map(ts.map(tk=>[tk,tk.points?(tk.penalty||0)/tk.points:0]));const k=goal/avg2;
-   const ideal=new Map(ts.map(tk=>[tk,tk.points*k]));for(const tk of ts)tk.points=Math.max(step,Math.round(ideal.get(tk)/step)*step);
-   const sched=ts.filter(tk=>perWeek(tk)>0);
-   const miss=()=>ks.reduce((c,m)=>c+Math.abs(weekMax(m.id)-goal),0);
-   const cost=()=>miss()*1000+sched.reduce((c,tk)=>c+Math.abs(tk.points-ideal.get(tk))/Math.max(step,ideal.get(tk)),0);
-   const local=()=>{for(let it=0;it<400;it++){let best=cost(),move=null;
-     for(const tk of sched)for(const d of[step,-step]){if(tk.points+d<step)continue;tk.points+=d;const c=cost();tk.points-=d;if(c<best-1e-9){best=c;move=[tk,d]}}
-     if(!move)for(let x=0;x<sched.length;x++)for(let y=x+1;y<sched.length;y++)for(const dx of[step,-step])for(const dy of[step,-step]){const A=sched[x],B=sched[y];if(A.points+dx<step||B.points+dy<step)continue;A.points+=dx;B.points+=dy;const c=cost();A.points-=dx;B.points-=dy;if(c<best-1e-9){best=c;move=[A,dx,B,dy]}}
-     if(!move)return;for(let j=0;j<move.length;j+=2)move[j].points+=move[j+1]}};
-   local();let bestPts=sched.map(tk=>tk.points),bestC=cost();
-   for(let r=0;r<120&&miss()>1e-9;r++){sched.forEach((tk,j)=>tk.points=bestPts[j]);
-     for(let q=0;q<1+(r%4);q++){const tk=sched[Math.floor(Math.random()*sched.length)];tk.points=Math.max(step,tk.points+step*(Math.floor(Math.random()*5)-2))}
-     local();const c=cost();if(c<bestC-1e-9){bestC=c;bestPts=sched.map(tk=>tk.points)}}
-   sched.forEach((tk,j)=>tk.points=bestPts[j]);
-   for(const tk of ts)tk.penalty=Math.round(ratio.get(tk)*tk.points/step)*step;
-   const res=ks.map(m=>`${m.name} ${eur(weekMax(m.id))}`).join(', ');
-   modal(`<h3>Pisteet jaettu</h3><p>Täysi viikko nyt: <b>${esc(res)}</b>.</p>${ks.some(m=>Math.abs(weekMax(m.id)-goal)>1e-6)?`<p class="meta">Tasan ${eur(goal)} ei osunut kaikille, koska ${ks.length>1?'lapsilla on eri tehtävät tai ':''}pienimmät tehtävät ovat jo ${step} pisteen arvoisia. Voit valita pienemmän pyöristyksen tai säätää yksittäisiä tehtäviä.</p>`:''}${conv?`<p class="meta">Pisteen arvoksi vaihdettiin 1 snt (100 pistettä = 1 €), jotta tasaluvut toimivat. Saldot, historia ja palkintojen hinnat kerrottiin ${conv}:llä, joten niiden euroarvo ei muuttunut.</p>`:''}<p class="meta">Tarkista tehtävät Tehtävät-välilehdeltä.</p><div class="mfoot"><span></span><button class="btn" data-a="close">Selvä</button></div>`)}},
+ sizing(f){const ks=kids();const tg={};for(const m of ks){const v=f.elements['w_'+m.id].value;if(v!=='')tg[m.id]=Math.max(0,+v)}
+  if(!Object.keys(tg).length){toast('Anna ainakin yhdelle lapselle summa');return false}
+  const conv=toCent();const step=+f.elements.step.value||1;const out=[],warn=[];
+  for(const m of ks){if(!(m.id in tg))continue;m.weekly=tg[m.id];const goal=Math.round(tg[m.id]*100/S.settings.cents);
+   const ts=S.tasks.filter(tk=>tk.who.includes(m.id)&&(tk.kind==='extra'||tk.kind==='chore'));const sched=ts.filter(tk=>perWeek(tk)>0);
+   const now=weekMax(m.id);if(!now){warn.push(`${m.name}: ei aikataulutettuja tehtäviä`);continue}
+   const k=goal/now,ideal=new Map(ts.map(tk=>[tk,ptsFor(tk,m.id)*k])),ratio=new Map(ts.map(tk=>[tk,ptsFor(tk,m.id)?penFor(tk,m.id)/ptsFor(tk,m.id):0]));
+   const v=new Map(ts.map(tk=>[tk,Math.max(step,Math.round(ideal.get(tk)/step)*step)]));
+   const tot=()=>sched.reduce((a,tk)=>a+v.get(tk)*perWeek(tk),0);
+   const cost=()=>Math.abs(tot()-goal)*1000+sched.reduce((a,tk)=>a+Math.abs(v.get(tk)-ideal.get(tk))/Math.max(step,ideal.get(tk)),0);
+   const local=()=>{for(let it=0;it<400;it++){let best=cost(),mv=null;
+     for(const tk of sched)for(const d of[step,-step]){if(v.get(tk)+d<step)continue;v.set(tk,v.get(tk)+d);const c=cost();v.set(tk,v.get(tk)-d);if(c<best-1e-9){best=c;mv=[[tk,d]]}}
+     if(!mv)for(let x=0;x<sched.length;x++)for(let y=x+1;y<sched.length;y++)for(const dx of[step,-step])for(const dy of[step,-step]){const A=sched[x],B=sched[y];if(v.get(A)+dx<step||v.get(B)+dy<step)continue;v.set(A,v.get(A)+dx);v.set(B,v.get(B)+dy);const c=cost();v.set(A,v.get(A)-dx);v.set(B,v.get(B)-dy);if(c<best-1e-9){best=c;mv=[[A,dx],[B,dy]]}}
+     if(!mv)return;for(const[t,d]of mv)v.set(t,v.get(t)+d)}};
+   local();let bestV=new Map(v),bestC=cost();
+   for(let r=0;r<120&&Math.abs(tot()-goal)>0.5;r++){for(const[t,x]of bestV)v.set(t,x);
+     for(let q=0;q<1+(r%4);q++){const t=sched[Math.floor(Math.random()*sched.length)];v.set(t,Math.max(step,v.get(t)+step*(Math.floor(Math.random()*5)-2)))}
+     local();const c=cost();if(c<bestC-1e-9){bestC=c;bestV=new Map(v)}}
+   for(const[t,x]of bestV){t.pts={...(t.pts||{}),[m.id]:x};t.pen={...(t.pen||{}),[m.id]:ratio.get(t)?Math.max(step,Math.round(ratio.get(t)*x/step)*step):0}}
+   out.push(`${esc(m.name)}: ${eur(weekMax(m.id))}`);if(Math.abs(weekMax(m.id)-goal)>0.5)warn.push(`${m.name}: tasan ${eur(goal)} ei löytynyt näillä tehtävillä ja pyöristyksellä`)}
+  // siivoa: jos kaikilla lapsilla sama arvo eikä aikuisia, yhdistä
+  for(const tk of S.tasks){if(!tk.pts)continue;const ch=tk.who.filter(id=>M(id)?.role==='child'),hasP=tk.who.some(id=>M(id)?.role==='parent');
+   for(const id of Object.keys(tk.pts))if(!ch.includes(id)){delete tk.pts[id];if(tk.pen)delete tk.pen[id]}
+   const vals=[...new Set(ch.map(id=>ptsFor(tk,id)))],pens=[...new Set(ch.map(id=>penFor(tk,id)))];
+   if(!hasP&&ch.length&&ch.every(id=>tk.pts[id]!=null)){tk.points=Math.max(...ch.map(id=>tk.pts[id]));tk.penalty=Math.max(...ch.map(id=>penFor(tk,id)))}
+   if(vals.length===1&&pens.length===1&&!hasP){tk.points=vals[0];tk.penalty=pens[0];delete tk.pts;delete tk.pen}
+   else for(const id of ch)if(tk.pts[id]===tk.points&&penFor(tk,id)===tk.penalty){delete tk.pts[id];if(tk.pen)delete tk.pen[id]}
+   if(tk.pts&&!Object.keys(tk.pts).length){delete tk.pts;delete tk.pen}}
+  modal(`<h3>Pisteet jaettu</h3><p>Täysi viikko nyt: <b>${out.join(', ')}</b>.</p>${warn.length?`<p class="meta">${warn.map(esc).join('<br>')}. Kokeile pienempää pyöristystä tai lisää tehtävä.</p>`:''}${conv?`<p class="meta">Pisteen arvoksi vaihdettiin 1 snt (100 pistettä = 1 €), jotta tasaluvut toimivat. Saldot, historia ja palkintojen hinnat kerrottiin ${conv}:llä, joten niiden euroarvo ei muuttunut.</p>`:''}<p class="meta">Tarkista tehtävät Tehtävät-välilehdeltä.</p><div class="mfoot"><span></span><button class="btn" data-a="close">Selvä</button></div>`)},
  import(f){try{const o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0;S=o;ui.who=null;close();toast('Varmuuskopio palautettu')}catch(e){toast('Varmuuskopio ei kelpaa');return false}}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const fn=A[b.dataset.a];if(!fn)return;const r=fn(b.dataset,b,e);if(r===false){if(!S||b.dataset.a==='leave')render();return}save();render()});
