@@ -227,15 +227,16 @@ function weekNet(m,ws){const we=addDays(ws,6);let plus=0,minus=0,paid=0;for(cons
 function pace(m){const t=today();let s=0;for(const e of S.ledger){if(e.m!==m||e.kind==='payout'||e.kind==='reward'||e.kind==='adjust')continue;if(between(e.day,t)<28)s+=e.amt}return s/4}
 function dayTasks(m,d){return S.tasks.filter(tk=>tk.active!==false&&tk.kind==='chore'&&tk.who.includes(m)&&tk.st!=='weekly'&&tk.st!=='every'&&occurs(tk,d)).map(tk=>({tk,i:peek(tk.id,m,d)}))}
 function periodTasks(m,d){return S.tasks.filter(tk=>tk.active!==false&&tk.kind==='chore'&&tk.who.includes(m)&&(tk.st==='weekly'||tk.st==='every')&&period(tk,d)).map(tk=>({tk,i:peek(tk.id,m,period(tk,d))}))}
-function streak(m){let s=0;const t=today();for(let x=0;x<120;x++){const d=addDays(t,-x);const l=dayTasks(m,d);if(!l.length)continue;const ok=l.every(o=>o.i.status==='approved'||o.i.status==='submitted'||o.i.status==='excused');if(ok)s++;else if(x>0)break}return s}
+function streak(m){let s=0;const t=today();for(let x=0;x<120;x++){const d=addDays(t,-x);if(d<(M(m)?.resetAt||''))break;const l=dayTasks(m,d);if(!l.length)continue;const ok=l.every(o=>o.i.status==='approved'||o.i.status==='submitted'||o.i.status==='excused');if(ok)s++;else if(x>0)break}return s}
 function reqCount(m,t,since){return Object.values(S.inst).filter(i=>i.m===m&&i.t===t&&i.status==='approved'&&i.done>=since).length}
 function rewardState(r,m){const b=balance(m);const reqs=(r.reqs||[]).filter(q=>T(q.t)).map(q=>({...q,have:reqCount(m,q.t,r.created||'2000-01-01')}));
   const done=!r.repeat&&S.redeem.some(x=>x.r===r.id&&x.m===m&&x.status==='approved');const pending=S.redeem.some(x=>x.r===r.id&&x.m===m&&x.status==='requested');
   const ok=b>=r.cost&&reqs.every(q=>q.have>=q.n);return{b,reqs,done,pending,ok}}
 function overdue(){const t=today(),out=[];for(const m of S.members)for(const tk of S.tasks){if(tk.active===false||tk.kind!=='chore'||!tk.who.includes(m.id)||!tk.review)continue;
-  if(tk.st==='weekly'){const p=weekOf(addDays(t,-7));const i=peek(tk.id,m.id,p);if(i.status==='open')out.push(i);continue}
+  const from=[m.resetAt||'',tk.created||''].sort().pop();
+  if(tk.st==='weekly'){const p=weekOf(addDays(t,-7));const i=peek(tk.id,m.id,p);if(i.status==='open'&&p>=weekOf(from||p))out.push(i);continue}
   if(tk.st==='every')continue;
-  for(let x=1;x<=7;x++){const d=addDays(t,-x);if(occurs(tk,d)){const i=peek(tk.id,m.id,d);if(i.status==='open'&&!out.some(o=>o.k===i.k))out.push(i)}}}
+  for(let x=1;x<=7;x++){const d=addDays(t,-x);if(d<from)break;if(occurs(tk,d)){const i=peek(tk.id,m.id,d);if(i.status==='open'&&!out.some(o=>o.k===i.k))out.push(i)}}}
   return out.sort((a,b)=>a.p<b.p?1:-1)}
 const queue=()=>Object.values(S.inst).filter(i=>i.status==='submitted'&&T(i.t)&&M(i.m));
 const redeemQ=()=>S.redeem.filter(x=>x.status==='requested'&&M(x.m));
@@ -369,7 +370,7 @@ function settingsView(){return `<div class="sec"><h2>Perhe</h2><button class="bt
   <button class="btn" type="submit">Tallenna</button></form>
   ${cloud&&fam?`<h2>Laitteet</h2><div class="card"><p class="meta" style="margin-top:0">Avaa tämä linkki lasten ja toisen aikuisen laitteilla, niin kaikki näkevät samat tiedot. Pidä linkki perheen sisällä.</p><input type="text" readonly id="jl" value="${esc(location.origin+'/?perhe='+fam)}"><div class="btns" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-a="copyLink">Kopioi linkki</button><button class="btn ghost" data-a="leave" data-step="0">Poistu perheestä tällä laitteella</button></div></div>`:''}
 <h2>Tiedot</h2><div class="card"><p class="meta" style="margin-top:0">${cloud&&fam?'Tiedot tallentuvat pilveen ja päivittyvät kaikille laitteille. Varmuuskopion voi silti ottaa talteen.':'Tiedot tallentuvat tämän laitteen selaimeen.'}</p>
-  <div class="btns" style="justify-content:flex-start"><button class="btn ghost" data-a="export">Varmuuskopioi</button><button class="btn ghost" data-a="import">Palauta varmuuskopio</button><button class="btn ghost" data-a="reset" data-step="0">Palauta esimerkkiperhe</button><button class="btn bad" data-a="wipe" data-step="0">Tyhjennä kaikki</button></div></div>`}
+  <div class="btns" style="justify-content:flex-start"><button class="btn ghost" data-a="export">Varmuuskopioi</button><button class="btn ghost" data-a="import">Palauta varmuuskopio</button><button class="btn ghost" data-a="resetPts" data-id="" data-step="0">Nollaa kaikkien pisteet</button><button class="btn ghost" data-a="reset" data-step="0">Palauta esimerkkiperhe</button><button class="btn bad" data-a="wipe" data-step="0">Tyhjennä kaikki</button></div></div>`}
 
 /* ---------- modal + toast + confetti ---------- */
 function modal(html,mount){$('#modal').innerHTML=`<div class="mask" data-a="close"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;mount&&mount($('#modal .modal'));const f=$('#modal input,#modal select');f&&f.focus()}
@@ -429,6 +430,7 @@ const A={
   <div class="two" style="grid-template-columns:80px 1fr"><label class="f">Kuvake<input type="text" name="emoji" value="${esc(m.emoji)}" maxlength="4"></label><label class="f">Nimi<input type="text" name="name" value="${esc(m.name)}" required></label></div>
   <label class="f">Rooli<select name="role"><option value="child" ${m.role==='child'?'selected':''}>Lapsi</option><option value="parent" ${m.role==='parent'?'selected':''}>Aikuinen</option></select></label>
   <div class="f">Väri<div class="checks">${COLORS.map(c=>`<label class="swatch" style="background:none;padding:0"><input type="radio" name="color" value="${c}" ${m.color===c?'checked':''}><span style="background:${c}"></span></label>`).join('')}</div></div>
+  ${d.id?`<div class="card" style="margin-top:14px;background:var(--soft);border:0"><b>Pisteet: ${num(balance(d.id))}</b><p class="hint" style="margin:4px 0 8px">Nollaus poistaa tämän henkilön pisteet, tehtävähistorian ja palkintolunastukset. Tehtävät ja palkinnot säilyvät.</p><button type="button" class="btn sm bad" data-a="resetPts" data-id="${esc(d.id)}" data-step="0">Nollaa pisteet ja historia</button></div>`:''}
   <div class="mfoot">${d.id?`<button type="button" class="btn bad" data-a="del" data-what="members" data-id="${esc(d.id)}" data-step="0">Poista</button>`:'<span></span>'}<span class="btns"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Tallenna</button></span></div></form>`)},
  del(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Varmasti?';return false}S[d.what]=S[d.what].filter(x=>x.id!==d.id);if(d.what==='members'&&ui.who===d.id)ui.who=null;close();toast('Poistettu')},
  export(){const j=JSON.stringify(S);modal(`<h3>Varmuuskopio</h3><p class="meta">Kopioi teksti talteen, esim. muistiinpanoihin. Sen voi palauttaa toisella laitteella.</p><textarea readonly id="ex">${esc(j)}</textarea><div class="mfoot"><button class="btn ghost" data-a="close">Sulje</button><button class="btn" data-a="copy">Kopioi</button></div>`)},
@@ -437,6 +439,10 @@ const A={
  reset(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Korvaa kaikki tiedot?';return false}seed();ui.who=null;toast('Esimerkkiperhe palautettu')},
  wipe(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Poista kaikki pysyvästi?';return false}const me0=me();S={v:1,settings:{...S.settings,family:'Meidän perhe'},members:[{...me0,seen:Date.now()}],tasks:[],rewards:[],inst:{},ledger:[],redeem:[]};ui.who=me0.id;toast('Tyhjennetty. Lisää perheenjäsenet ja tehtävät.')},
  newFam(d){(async()=>{try{if(d.kind==='demo'){seed()}else S=emptyState();if(cloud)await createFamily(S);else save();ui.who=null;render();toast('Perhe luotu!')}catch(e){S=null;render();toast('Perheen luonti epäonnistui. Yritä uudelleen.')}})();return false},
+ resetPts(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent=d.id?'Varmasti? Tätä ei voi perua':'Nollataanko kaikkien pisteet ja historia?';return false}
+  const hit=m=>!d.id||m===d.id;S.ledger=S.ledger.filter(e=>!hit(e.m));S.redeem=S.redeem.filter(x=>!hit(x.m));for(const k in S.inst)if(hit(S.inst[k].m))delete S.inst[k];
+  for(const m of S.members)if(hit(m.id)){m.seen=Date.now();m.resetAt=today()}for(const r of S.rewards)r.created=r.created&&r.created<today()&&!d.id?today():r.created;
+  close();toast(d.id?`${M(d.id).name}: pisteet nollattu`:'Kaikkien pisteet nollattu')},
  copyLink(){const t=$('#jl');t.select();navigator.clipboard?.writeText(t.value).then(()=>toast('Linkki kopioitu'),()=>toast('Valitse linkki ja kopioi käsin'));return false},
  leave(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Varmasti? Tarvitset linkin palataksesi';return false}LSset('pp-family',null);LSset('pp-cache-'+fam,null);fam=null;S=null;ui.who=null;return false},
  close(d,b,e){if(e.target===b)close();return false}
@@ -447,7 +453,7 @@ const F={
  adj(f){const a=Math.abs(+f.elements.amt.value)*(+f.dataset.s);addL(f.dataset.m,a,a>0?'bonus':'penalty',f.elements.why.value);close();toast(a>0?`+${a} pistettä`:`${a} pistettä`)},
  payout(f){const p=Math.max(0,Math.round(+f.elements.pts.value));if(p){S.ledger.push({id:uid(),m:f.dataset.m,amt:-p,kind:'payout',why:`Viikkoraha ${eur(p)}`,day:addDays(f.dataset.w,6)<today()?addDays(f.dataset.w,6):today(),ts:Date.now()})}close();toast(`Maksettu ${eur(p)}`)},
  task(f){const g=n=>[...f.querySelectorAll(`[name=${n}]:checked`)].map(x=>x.value);const o={title:f.elements.title.value.trim(),emoji:f.elements.emoji.value||'⭐',points:+f.elements.points.value||0,penalty:+f.elements.penalty.value||0,kind:f.elements.kind.value,st:f.elements.st.value,days:g('days').map(Number),every:Math.max(2,+f.elements.every.value||30),start:f.elements.start.value||today(),date:f.elements.date.value||today(),limit:+f.elements.limit.value||0,who:g('who'),review:f.elements.review.checked};
-  if(!o.who.length){toast('Valitse ainakin yksi tekijä');return false}const id=f.dataset.id;if(id)Object.assign(T(id),o);else S.tasks.push({id:uid(),...o});close();toast('Tallennettu')},
+  if(!o.who.length){toast('Valitse ainakin yksi tekijä');return false}const id=f.dataset.id;if(id)Object.assign(T(id),o);else S.tasks.push({id:uid(),created:today(),...o});close();toast('Tallennettu')},
  reward(f){const who=[...f.querySelectorAll('[name=who]:checked')].map(x=>x.value);const reqs=[0,1,2].map(i=>({t:f.elements['rt'+i].value,n:+f.elements['rn'+i].value||1})).filter(q=>q.t);
   const o={title:f.elements.title.value.trim(),emoji:f.elements.emoji.value||'🎁',cost:Math.max(1,+f.elements.cost.value||1),who,reqs,repeat:f.elements.repeat.checked};const id=f.dataset.id;
   if(id)Object.assign(S.rewards.find(r=>r.id===id),o);else S.rewards.push({id:uid(),created:today(),...o});close();toast('Tallennettu')},
