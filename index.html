@@ -101,7 +101,17 @@ form[data-k=extra] .o-sched{display:none}
 .mfoot{display:flex;gap:8px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:16px;font-weight:800;z-index:30;max-width:92vw;box-shadow:0 8px 30px rgba(0,0,0,.25)}
 #sync{position:fixed;right:10px;bottom:10px;z-index:15;font-size:12px;font-weight:800;padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute)}#sync.err{color:var(--bad)}#sync:empty{display:none}
-.setup{display:grid;gap:12px;margin-top:18px}.setup .card h3{margin-bottom:4px}
+.setup{display:grid;gap:12px;margin-top:18px}
+.steps{display:flex;gap:6px;margin:16px 0 4px}.steps i{flex:1;height:6px;border-radius:99px;background:var(--line)}.steps i.on{background:var(--pri)}
+.krow{display:grid;grid-template-columns:64px minmax(0,1fr) 96px 44px;gap:8px;align-items:end;margin:8px 0}
+.krow .round{border-color:transparent;background:var(--soft)}
+.tpl{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer;min-height:56px}
+.tpl input{width:22px;height:22px;flex:none;accent-color:var(--pri)}.tpl .ico{width:38px;height:38px;font-size:20px}
+.tplg{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.lead{font-size:17px;margin:6px 0 0}
+.linkbtn{background:none;border:0;color:var(--teal);font-weight:800;padding:10px 4px;min-height:44px;text-decoration:underline}
+details.more summary{cursor:pointer;font-weight:800;color:var(--teal);padding:10px 0;min-height:44px}
+@media(max-width:600px){.krow{grid-template-columns:56px minmax(0,1fr) 84px 44px}}.setup .card h3{margin-bottom:4px}
 #cf{position:fixed;inset:0;pointer-events:none;z-index:40;width:100%;height:100%}
 .hint{font-size:13px;color:var(--mute);margin-top:6px}
 .swatch input{position:absolute;opacity:0}.swatch{position:relative}
@@ -250,6 +260,68 @@ function overdue(){const t=today(),out=[];for(const m of S.members)for(const tk 
 const queue=()=>Object.values(S.inst).filter(i=>i.status==='submitted'&&T(i.t)&&M(i.m));
 const redeemQ=()=>S.redeem.filter(x=>x.status==='requested'&&M(x.m));
 
+/* ---------- ohjattu aloitus ---------- */
+const AV=['🦊','🦄','🐲','🐼','🐸','🦁','🐯','🐨','🐙','🐵','🐧','🐰'];
+// w = suhteellinen paino (pisteet jaetaan viikkorahan mukaan), pen = miinus suhteessa pisteisiin
+const TPL=[
+ {id:'peti',title:'Petaa sänky',emoji:'🛏️',st:'daily',w:1,pen:1,on:1},
+ {id:'astiat',title:'Vie omat astiat tiskikoneeseen',emoji:'🍽️',st:'daily',w:1,pen:1,on:1},
+ {id:'hampaat',title:'Hampaiden pesu aamulla ja illalla',emoji:'🪥',st:'daily',w:1,pen:1},
+ {id:'pyykit',title:'Likaiset vaatteet pyykkikoriin',emoji:'👕',st:'daily',w:1,pen:1},
+ {id:'kattaa',title:'Kattaa ruokapöytä',emoji:'🍴',st:'daily',w:1,pen:.5},
+ {id:'lemmikki',title:'Lemmikin ruokinta',emoji:'🐱',st:'daily',w:1,pen:1},
+ {id:'laksyt',title:'Läksyt tehty',emoji:'📚',st:'days',days:[0,1,2,3,4],w:2,pen:1,on:1},
+ {id:'tiskikone',title:'Tyhjennä tiskikone',emoji:'🫧',st:'days',days:[0,2,4],w:2,pen:.5},
+ {id:'roskat',title:'Vie roskat',emoji:'🗑️',st:'days',days:[0,3],w:2,pen:.5,on:1},
+ {id:'huone',title:'Siivoa oma huone',emoji:'🧹',st:'days',days:[2,5],w:4,pen:.75,on:1},
+ {id:'imuroi',title:'Imuroi oma huone',emoji:'🌀',st:'weekly',w:5,pen:.5},
+ {id:'auto',title:'Pese auto aikuisen kanssa',emoji:'🚗',kind:'extra',limit:1,w:8,on:1},
+ {id:'haravoi',title:'Haravoi tai lapioi pihaa',emoji:'🍂',kind:'extra',limit:2,w:5,on:1},
+ {id:'kengat',title:'Järjestä eteisen kengät',emoji:'👟',kind:'extra',limit:3,w:2},
+ {id:'leivo',title:'Leivo perheelle',emoji:'🧁',kind:'extra',limit:1,w:6}];
+const RTPL=[{id:'leffa',title:'Leffailta, saat valita elokuvan',emoji:'🍿',eur:3,repeat:true,on:1},{id:'ruutu',title:'Tunti lisää ruutuaikaa',emoji:'⏱️',eur:1.5,repeat:true,on:1},{id:'herkku',title:'Herkkuhetki',emoji:'🍦',eur:2,repeat:true}];
+function wizStart(){ui.wiz={step:0,family:'',me:'',meEmoji:'🦊',adult2:'',kids:[{name:'',emoji:'🦄',eur:10}],tpl:new Set(TPL.filter(t=>t.on).map(t=>t.id)),rtpl:new Set(RTPL.filter(t=>t.on).map(t=>t.id)),goal:'',goalEur:'',pin:'',step10:true}}
+function wizRead(){const w=ui.wiz,f=$('#wizf');if(!w||!f)return;const e=f.elements,v=n=>e[n]?e[n].value.trim():undefined;
+  if(w.step===0){w.family=v('family');w.me=v('me');w.meEmoji=v('meEmoji')||w.meEmoji;w.adult2=v('adult2')}
+  if(w.step===1)w.kids=w.kids.map((k,i)=>({name:v('kn'+i)??k.name,emoji:v('ke'+i)||k.emoji,eur:e['kw'+i]?.value===''?'':Math.max(0,+(e['kw'+i]?.value??k.eur))}));
+  if(w.step===2){w.tpl=new Set([...f.querySelectorAll('[name=tpl]:checked')].map(x=>x.value))}
+  if(w.step===3){w.rtpl=new Set([...f.querySelectorAll('[name=rtpl]:checked')].map(x=>x.value));w.goal=v('goal');w.goalEur=v('goalEur');w.pin=v('pin');w.step10=e.step10.checked}}
+function wizValid(){const w=ui.wiz;if(w.step===0&&!w.me)return'Kirjoita oma nimesi';
+  if(w.step===1){const k=w.kids.filter(k=>k.name);if(!k.length)return'Lisää ainakin yksi lapsi';if(k.some(k=>!(k.eur>0)))return'Anna jokaiselle lapselle viikkoraha'}
+  if(w.step===2&&!TPL.some(t=>w.tpl.has(t.id)&&t.kind!=='extra'))return'Valitse ainakin yksi aikataulutettu tehtävä';return''}
+function wizView(){const w=ui.wiz,N=4,step=w.step;const hdr=['Perhe','Lapset ja viikkoraha','Tehtävät','Palkinnot ja säästötavoite'][step];
+  const dots=`<div class="steps">${Array.from({length:N},(_,i)=>`<i class="${i<=step?'on':''}"></i>`).join('')}</div>`;
+  let body='';
+  if(step===0)body=`<p class="lead">Aloitetaan perustiedoista. Kaikkea voi muuttaa myöhemmin.</p>
+   <label class="f">Perheen nimi<input type="text" name="family" value="${esc(w.family)}" placeholder="Esim. Virtasen perhe"></label>
+   <div class="two" style="grid-template-columns:72px minmax(0,1fr)"><label class="f">Kuvake<input type="text" name="meEmoji" value="${esc(w.meEmoji)}" maxlength="4"></label><label class="f">Sinun nimesi (aikuinen)<input type="text" name="me" value="${esc(w.me)}" placeholder="Esim. Isä tai Ilmari" required></label></div>
+   <label class="f">Toinen aikuinen (valinnainen)<input type="text" name="adult2" value="${esc(w.adult2)}" placeholder="Esim. Äiti"></label>`;
+  if(step===1)body=`<p class="lead">Lisää lapset ja kuinka paljon kukin saa viikkorahaa, jos kaikki viikon tehtävät tehdään. Lisätehtävistä voi ansaita päälle.</p>
+   ${w.kids.map((k,i)=>`<div class="krow"><label class="f" style="margin:0">Kuvake<input type="text" name="ke${i}" value="${esc(k.emoji)}" maxlength="4"></label><label class="f" style="margin:0">Nimi<input type="text" name="kn${i}" value="${esc(k.name)}" placeholder="Lapsen nimi"></label><label class="f" style="margin:0">€ / viikko<input type="number" name="kw${i}" min="0" step="0.5" inputmode="decimal" value="${k.eur===''?'':esc(k.eur)}"></label>${w.kids.length>1?`<button type="button" class="round" data-a="wizDelKid" data-i="${i}" aria-label="Poista">×</button>`:'<span></span>'}</div>`).join('')}
+   <button type="button" class="btn ghost sm" data-a="wizAddKid">+ Lisää lapsi</button>
+   <p class="hint">Vinkki: monessa perheessä viikkoraha on noin 1 € ikävuotta kohden, esimerkiksi 8-vuotiaalla 8 €.</p>`;
+  if(step===2){const grp=(n,f)=>`<h3 style="margin:16px 0 8px">${n}</h3><div class="tplg">${TPL.filter(f).map(t=>`<label class="tpl"><input type="checkbox" name="tpl" value="${t.id}" ${w.tpl.has(t.id)?'checked':''}><span class="ico">${t.emoji}</span><span class="grow"><b>${esc(t.title)}</b><br><span class="sub">${schedText({...t,kind:t.kind||'chore'})}</span></span></label>`).join('')}</div>`;
+   body=`<p class="lead">Valitse tehtävät. Ne tulevat aluksi kaikille lapsille. Voit myöhemmin muuttaa kuka tekee mitä, lisätä omia tehtäviä ja aikuisten tehtäviä.</p>${grp('Kotityöt',t=>t.kind!=='extra')}${grp('Lisätehtävät (vapaaehtoiset, lisäpisteitä)',t=>t.kind==='extra')}`}
+  if(step===3)body=`<p class="lead">Pisteillä voi ostaa palkintoja tai säästää isompaan. 100 pistettä = 1 €.</p>
+   <div class="tplg">${RTPL.map(r=>`<label class="tpl"><input type="checkbox" name="rtpl" value="${r.id}" ${w.rtpl.has(r.id)?'checked':''}><span class="ico">${r.emoji}</span><span class="grow"><b>${esc(r.title)}</b><br><span class="sub">${num(r.eur*100)} pistettä</span></span></label>`).join('')}</div>
+   <h3 style="margin:18px 0 0">Iso säästötavoite (valinnainen)</h3>
+   <div class="two" style="grid-template-columns:minmax(0,1fr) 110px"><label class="f">Mitä säästetään?<input type="text" name="goal" value="${esc(w.goal)}" placeholder="Esim. Nintendo Switch 2"></label><label class="f">Hinta €<input type="number" name="goalEur" min="1" inputmode="decimal" value="${esc(w.goalEur)}"></label></div>
+   <h3 style="margin:18px 0 0">Aikuisten PIN-koodi (suositus)</h3>
+   <label class="f">Estää lapsia avaamasta aikuisen näkymää<input type="password" inputmode="numeric" name="pin" value="${esc(w.pin)}" autocomplete="off" placeholder="Esim. 4 numeroa"></label>
+   <div class="checks"><label><input type="checkbox" name="step10" ${w.step10?'checked':''}>Pyöristä pisteet kymmeniin (10, 20, 30…)</label></div>`;
+  return `<header class="top"><div class="toprow"><h1>Uusi perhe</h1><button class="pillbtn" data-a="wizCancel">Peruuta</button></div></header>
+  <main class="wrap">${dots}<p class="meta">Vaihe ${step+1}/${N}</p><h2 style="margin-top:4px;font-size:28px">${hdr}</h2>
+  <form id="wizf" data-f="wiz">${body}<div class="mfoot" style="margin-top:22px">${step?'<button type="button" class="btn ghost" data-a="wizBack">Takaisin</button>':'<span></span>'}<button class="btn">${step===N-1?'Luo perhe':'Seuraava'}</button></div></form></main>`}
+function wizBuild(){const w=ui.wiz,t=today();const ad={id:uid(),name:w.me,role:'parent',emoji:w.meEmoji||'🦊',color:COLORS[0],seen:Date.now()};
+  const members=[ad];if(w.adult2)members.push({id:uid(),name:w.adult2,role:'parent',emoji:'🐻',color:COLORS[6],seen:Date.now()});
+  const ks=w.kids.filter(k=>k.name).map((k,i)=>({id:uid(),name:k.name,role:'child',emoji:k.emoji||AV[(i+1)%AV.length],color:COLORS[[3,4,7,1,5,2][i%6]],seen:Date.now(),weekly:+k.eur}));members.push(...ks);
+  const kidIds=ks.map(k=>k.id);
+  const tasks=TPL.filter(x=>w.tpl.has(x.id)).map(x=>({id:uid(),title:x.title,emoji:x.emoji,points:x.w*10,penalty:x.kind==='extra'?0:Math.round(x.w*10*(x.pen??1)),kind:x.kind||'chore',st:x.st||'daily',days:x.days||[],limit:x.limit||0,every:30,start:t,date:t,who:[...kidIds],review:true,created:t}));
+  const rewards=RTPL.filter(r=>w.rtpl.has(r.id)).map(r=>({id:uid(),title:r.title,emoji:r.emoji,cost:Math.round(r.eur*100),who:[...kidIds],reqs:[],repeat:r.repeat,created:t}));
+  if(w.goal&&+w.goalEur>0)rewards.unshift({id:uid(),title:w.goal,emoji:'🎯',cost:Math.round(+w.goalEur*100),who:[...kidIds],reqs:[],repeat:false,created:t});
+  S={v:1,settings:{family:w.family||'Meidän perhe',cents:1,pin:w.pin||''},members,tasks,rewards,inst:{},ledger:[],redeem:[]};
+  const tg={};for(const k of ks)tg[k.id]=k.weekly;fitKids(tg,w.step10?10:1);return ad.id}
+
 /* ---------- ui state ---------- */
 const ui={who:null,tab:'tasks',date:today()};
 const me=()=>M(ui.who);
@@ -276,11 +348,13 @@ function view(m){switch(ui.tab){
   case'review':return reviewView();case'family':return familyView();case'money':return moneyView();
   case'tasks-admin':return tasksAdmin();case'rewards-admin':return rewardsAdmin();case'settings':return settingsView()}return''}
 
-function setupView(){return `<header class="top"><div class="toprow"><h1>Pistepossu</h1></div><p style="margin:4px 0 0;opacity:.9">Perheen kotityöt, pisteet ja viikkoraha</p></header>
-<main class="wrap"><div style="display:grid;justify-items:center;margin-top:20px">${pig.replace('<svg','<svg style="width:150px"')}</div><div class="setup">
-<div class="card"><h3>Liity perheeseen</h3><p class="meta">Avaa toiselta laitteelta saatu linkki tai syötä perhekoodi.</p><form data-f="join" class="two" style="grid-template-columns:1fr auto;align-items:center"><input type="text" name="code" placeholder="Perhekoodi" autocapitalize="off" autocomplete="off" required><button class="btn">Liity</button></form></div>
-<div class="card"><h3>Siirrä tiedot testiversiosta</h3><p class="meta">Avaa testiversio, valitse aikuinen → Asetukset → Varmuuskopioi → Kopioi ja liitä teksti tähän.</p><form data-f="importNew"><textarea name="j" placeholder="Liitä varmuuskopio tähän" required></textarea><button class="btn" style="margin-top:8px">Luo perhe näillä tiedoilla</button></form></div>
-<div class="card"><h3>Uusi perhe</h3><div class="btns" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-a="newFam" data-kind="demo">Aloita esimerkkiperheellä</button><button class="btn ghost" data-a="newFam" data-kind="empty">Aloita tyhjästä</button></div></div>
+function setupView(){if(ui.wiz)return wizView();return `<header class="top"><div class="toprow"><h1>Pistepossu</h1></div><p style="margin:4px 0 0;opacity:.9">Kotityöt, pisteet ja viikkoraha koko perheelle</p></header>
+<main class="wrap"><div style="display:grid;justify-items:center;margin-top:18px">${pig.replace('<svg','<svg style="width:150px"')}</div>
+<div class="card" style="margin-top:12px"><ul style="margin:0;padding-left:20px;display:grid;gap:6px"><li>Lapset merkitsevät tehtävät tehdyiksi, aikuinen tarkistaa ja pisteet kertyvät.</li><li>Pisteet vaihdetaan viikkorahaksi tai säästetään isompaan palkintoon.</li><li>Jokainen käyttää omalla laitteellaan, tiedot pysyvät ajan tasalla.</li></ul></div>
+<div class="setup"><button class="btn" style="min-height:56px;font-size:18px" data-a="wizGo">Luo oma perhe</button>
+<div class="card"><h3>Liity perheeseen</h3><p class="meta">Onko perheesi jo mukana? Avaa aikuiselta saatu linkki tai kirjoita perhekoodi.</p><form data-f="join" class="two" style="grid-template-columns:1fr auto;align-items:center"><input type="text" name="code" placeholder="Perhekoodi tai linkki" autocapitalize="off" autocomplete="off" required><button class="btn">Liity</button></form></div>
+<p style="text-align:center;margin:0"><button class="linkbtn" data-a="newFam" data-kind="demo">Kokeile ensin esimerkkiperheellä</button></p>
+<details class="more"><summary>Palauta varmuuskopiosta</summary><form data-f="importNew"><p class="meta">Liitä Pistepossun varmuuskopio (aikuinen → Asetukset → Varmuuskopioi).</p><textarea name="j" placeholder="Liitä varmuuskopio tähän" required></textarea><button class="btn" style="margin-top:8px">Luo perhe näillä tiedoilla</button></form></details>
 </div></main>`}
 function picker(){return `<header class="top"><div class="toprow"><h1>Pistepossu</h1></div><p style="margin:4px 0 0;opacity:.9">${esc(S.settings.family)}</p></header>
 <main class="wrap"><h2 style="font-size:32px;margin-top:26px">Kuka sinä olet?</h2>
@@ -377,7 +451,10 @@ function tasksAdmin(){const g=[['Kotityöt (lapset)',t=>t.kind==='chore'&&t.who.
 function rewardsAdmin(){return `<div class="sec"><h2>Palkinnot ja säästötavoitteet</h2><button class="btn" data-a="editReward">+ Uusi</button></div>
   <div class="list">${S.rewards.map(r=>`<div class="row"><span class="ico">${esc(r.emoji)}</span><div class="grow"><div class="ttl">${esc(r.title)}</div><div class="sub">${num(r.cost)} pistettä (${eur(r.cost)})${r.repeat?' · toistuva':''}${(r.reqs||[]).filter(q=>T(q.t)).map(q=>` · ${q.n}× ${esc(T(q.t).title)}`).join('')}</div><div class="chips">${r.who.map(id=>M(id)).filter(Boolean).map(m=>{const s=rewardState(r,m.id);return `<span class="chip ${s.done?'ok':''}">${esc(m.emoji)} ${Math.min(100,Math.round(s.b/r.cost*100))} %</span>`}).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editReward" data-id="${esc(r.id)}">Muokkaa</button></div></div>`).join('')||'<div class="empty">Ei palkintoja.</div>'}</div>`}
 
-function settingsView(){return notifCard(me())+`<div class="sec"><h2>Perhe</h2><button class="btn" data-a="editMember">+ Lisää jäsen</button></div>
+function freshCard(){if(!ui.fresh)return'';return `<div class="card" style="margin-top:16px;border:2px solid var(--pri)"><div class="sec"><h3 style="flex:1">Perhe on valmis! Seuraavaksi:</h3><button class="round" data-a="freshOff" aria-label="Sulje">×</button></div>
+  <ol style="margin:8px 0 0;padding-left:22px;display:grid;gap:10px"><li><b>Liitä lasten laitteet.</b> Kopioi linkki ja avaa se lapsen puhelimella. Lisää Pistepossu kotivalikkoon (Safari → Jaa → Lisää Koti-valikkoon).${cloud&&fam?`<div style="margin-top:6px"><button class="btn sm" data-a="copyLink">Kopioi liittymislinkki</button></div>`:''}</li>
+  <li><b>Ota ilmoitukset käyttöön</b> omalla ja lasten laitteilla (alla).</li><li><b>Tarkista tehtävät ja pisteet</b> Tehtävät- ja Viikkoraha-välilehdiltä. Voit lisätä myös aikuisten omia tehtäviä.</li></ol></div>`}
+function settingsView(){return freshCard()+notifCard(me())+`<div class="sec"><h2>Perhe</h2><button class="btn" data-a="editMember">+ Lisää jäsen</button></div>
   <div class="list">${S.members.map(m=>`<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(m.name)}</div><div class="sub">${m.role==='parent'?'Aikuinen':'Lapsi'} · ${num(balance(m.id))} pistettä</div></div><button class="btn sm ghost" data-a="editMember" data-id="${esc(m.id)}">Muokkaa</button></div>`).join('')}</div>
   <h2>Asetukset</h2><form class="card" data-f="settings">
   <label class="f">Perheen nimi<input type="text" name="family" value="${esc(S.settings.family)}"></label>
@@ -506,16 +583,57 @@ const A={
  reset(){danger('reset','','Palauta esimerkkiperhe','Kaikki nykyiset tiedot korvataan esimerkkiperheellä. Tätä ei voi perua.')},
  wipe(){danger('wipe','','Tyhjennä kaikki','Kaikki perheenjäsenet, tehtävät, palkinnot ja pisteet poistetaan. Vain sinun profiilisi jää. Tätä ei voi perua.')},
  __wipe(){const me0=me();S={v:1,settings:{...S.settings,family:'Meidän perhe'},members:[{...me0,seen:Date.now()}],tasks:[],rewards:[],inst:{},ledger:[],redeem:[]};ui.who=me0.id;toast('Tyhjennetty. Lisää perheenjäsenet ja tehtävät.')},
+ wizGo(){wizStart();scrollTo(0,0)},
+ wizCancel(){ui.wiz=null},
+ wizBack(){wizRead();ui.wiz.step--;scrollTo(0,0)},
+ wizAddKid(){wizRead();ui.wiz.kids.push({name:'',emoji:AV[(ui.wiz.kids.length+1)%AV.length],eur:10})},
+ wizDelKid(d){wizRead();ui.wiz.kids.splice(+d.i,1)},
  newFam(d){(async()=>{try{if(d.kind==='demo'){seed()}else S=emptyState();if(cloud)await createFamily(S);else save();ui.who=null;render();toast('Perhe luotu!')}catch(e){S=null;render();toast('Perheen luonti epäonnistui. Yritä uudelleen.')}})();return false},
  resetPts(d){const m=M(d.id);danger('resetPts',d.id||'',d.id?`Nollaa ${m.name}: pisteet ja historia`:'Nollaa kaikkien pisteet ja historia','Pisteet, tehtävähistoria ja palkintolunastukset poistetaan. Tehtävät, palkinnot ja perheenjäsenet säilyvät. Tätä ei voi perua.')},
  pushOn(){enablePush(ui.who);return false},
  pushOff(){disablePush();return false},
  sound(){LSset('pp-sound',soundOn()?'0':'1');if(soundOn())sfx('pop')},
  testSound(){ac();sfx('cash');return false},
+ freshOff(){ui.fresh=false},
  copyLink(){const t=$('#jl');t.select();navigator.clipboard?.writeText(t.value).then(()=>toast('Linkki kopioitu'),()=>toast('Valitse linkki ja kopioi käsin'));return false},
  leave(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Varmasti? Tarvitset linkin palataksesi';return false}LSset('pp-family',null);LSset('pp-cache-'+fam,null);fam=null;S=null;ui.who=null;return false},
  close(d,b,e){if(e.target===b)close();return false}
 };
+function fitKids(tg,step){const ks=kids();const out=[],warn=[];
+  for(const m of ks){if(!(m.id in tg))continue;m.weekly=tg[m.id];const goal=Math.round(tg[m.id]*100/S.settings.cents);
+   const ts=S.tasks.filter(tk=>tk.who.includes(m.id)&&(tk.kind==='extra'||tk.kind==='chore'));const sched=ts.filter(tk=>perWeek(tk)>0);
+   const now=weekMax(m.id);if(!now){warn.push(`${m.name}: ei aikataulutettuja tehtäviä`);continue}
+   const k=goal/now,ideal=new Map(ts.map(tk=>[tk,ptsFor(tk,m.id)*k])),ratio=new Map(ts.map(tk=>[tk,ptsFor(tk,m.id)?penFor(tk,m.id)/ptsFor(tk,m.id):0]));
+   const v=new Map(ts.map(tk=>[tk,Math.max(step,Math.round(ideal.get(tk)/step)*step)]));
+   const tot=()=>sched.reduce((a,tk)=>a+v.get(tk)*perWeek(tk),0);
+   const grps=[];for(const tk of sched){const g=grps.find(g=>Math.abs(ideal.get(g[0])-ideal.get(tk))<1e-6&&perWeek(g[0])===perWeek(tk));g?g.push(tk):grps.push([tk])}
+   const multi=grps.filter(g=>g.length>1);
+   const cost=()=>Math.abs(tot()-goal)*1000+sched.reduce((a,tk)=>a+Math.abs(v.get(tk)-ideal.get(tk))/Math.max(step,ideal.get(tk)),0)+multi.reduce((a,g)=>a+(Math.max(...g.map(t=>v.get(t)))-Math.min(...g.map(t=>v.get(t))))/step*3,0);
+   const run=(units,start)=>{if(start)for(const[t,x]of start)v.set(t,x);
+     const mvOk=(u,d)=>u.every(t=>v.get(t)+d>=step),ap=(u,d)=>u.forEach(t=>v.set(t,v.get(t)+d));
+     const local=()=>{for(let it=0;it<400;it++){let best=cost(),mv=null;
+       for(const u of units)for(const d of[step,-step]){if(!mvOk(u,d))continue;ap(u,d);const c=cost();ap(u,-d);if(c<best-1e-9){best=c;mv=[[u,d]]}}
+       if(!mv)for(let x=0;x<units.length;x++)for(let y=x+1;y<units.length;y++)for(const dx of[step,-step,2*step,-2*step])for(const dy of[step,-step,2*step,-2*step]){const A=units[x],B=units[y];if(!mvOk(A,dx)||!mvOk(B,dy))continue;ap(A,dx);ap(B,dy);const c=cost();ap(A,-dx);ap(B,-dy);if(c<best-1e-9){best=c;mv=[[A,dx],[B,dy]]}}
+       if(!mv)return;for(const[u,d]of mv)ap(u,d)}};
+     local();let bestV=new Map(v),bestC=cost();
+     for(let r=0;r<150&&Math.abs(tot()-goal)>0.5;r++){for(const[t,x]of bestV)v.set(t,x);
+       for(let q=0;q<1+(r%4);q++){const u=units[Math.floor(Math.random()*units.length)],d=step*(Math.floor(Math.random()*5)-2);if(mvOk(u,d))ap(u,d)}
+       local();const c=cost();if(c<bestC-1e-9){bestC=c;bestV=new Map(v)}}
+     for(const[t,x]of bestV)v.set(t,x);return bestV};
+   // vaihe 1: samanpainoiset tehtävät liikkuvat yhdessä; vaihe 2: erotetaan vain jos tasasummaa ei muuten löydy
+   let bestV=run(grps);if(Math.abs(tot()-goal)>0.5){const keep=new Map(bestV);const b2=run(sched.map(t=>[t]),keep);bestV=Math.abs(tot()-goal)<=0.5?b2:keep;for(const[t,x]of bestV)v.set(t,x)}
+   for(const[t,x]of bestV){t.pts={...(t.pts||{}),[m.id]:x};t.pen={...(t.pen||{}),[m.id]:ratio.get(t)?Math.max(step,Math.round(ratio.get(t)*x/step)*step):0}}
+   out.push(`${esc(m.name)}: ${eur(weekMax(m.id))}`);if(Math.abs(weekMax(m.id)-goal)>0.5)warn.push(`${m.name}: tasan ${eur(goal)} ei löytynyt näillä tehtävillä ja pyöristyksellä`)}
+  // siivoa: jos kaikilla lapsilla sama arvo eikä aikuisia, yhdistä
+  for(const tk of S.tasks){if(!tk.pts)continue;const ch=tk.who.filter(id=>M(id)?.role==='child'),hasP=tk.who.some(id=>M(id)?.role==='parent');
+   for(const id of Object.keys(tk.pts))if(!ch.includes(id)){delete tk.pts[id];if(tk.pen)delete tk.pen[id]}
+   const vals=[...new Set(ch.map(id=>ptsFor(tk,id)))],pens=[...new Set(ch.map(id=>penFor(tk,id)))];
+   if(!hasP&&ch.length&&ch.every(id=>tk.pts[id]!=null)){tk.points=Math.max(...ch.map(id=>tk.pts[id]));tk.penalty=Math.max(...ch.map(id=>penFor(tk,id)))}
+   if(vals.length===1&&pens.length===1&&!hasP){tk.points=vals[0];tk.penalty=pens[0];delete tk.pts;delete tk.pen}
+   else for(const id of ch)if(tk.pts[id]===tk.points&&penFor(tk,id)===tk.penalty){delete tk.pts[id];if(tk.pen)delete tk.pen[id]}
+   if(tk.pts&&!Object.keys(tk.pts).length){delete tk.pts;delete tk.pen}}
+
+  return{out,warn}}
 const F={
  pin(f){if(f.elements.pin.value===S.settings.pin){ui.who=f.dataset.m;ui.tab='';close()}else{f.elements.pin.value='';toast('Väärä PIN');return false}},
  sendback(f){const i=S.inst[f.dataset.k],tk=T(i.t);i.status='open';i.note=f.elements.note.value||'Tarkista vielä';close();toast('Palautettu korjattavaksi');notify([i.m],`Korjattavaa: ${tk.title}`,i.note,'back-'+i.m)},
@@ -531,41 +649,18 @@ const F={
   if(id&&ui.who===id&&o.role!=='parent'&&!S.members.some(m=>m.id!==id&&m.role==='parent')){toast('Perheessä pitää olla ainakin yksi aikuinen');return false}
   if(id)Object.assign(M(id),o);else S.members.push({id:uid(),seen:Date.now(),...o});close();toast('Tallennettu')},
  settings(f){S.settings.family=f.elements.family.value;S.settings.cents=Math.max(0,+f.elements.cents.value||0);S.settings.pin=f.elements.pin.value.trim();toast('Asetukset tallennettu')},
+ wiz(){wizRead();const err=wizValid();if(err){toast(err);return false}const w=ui.wiz;if(w.step<3){w.step++;scrollTo(0,0);render();return false}
+  const me0=wizBuild();(async()=>{try{if(cloud)await createFamily(S);else save();ui.wiz=null;ui.who=me0;ui.tab='settings';ui.fresh=true;render();confetti();toast('Perhe luotu! Jaa liittymislinkki lasten laitteille.')}catch(e){S=null;render();toast('Perheen luonti epäonnistui. Yritä uudelleen.')}})();return false},
  join(f){const c=f.elements.code.value.trim().toLowerCase().replace(/.*perhe=/,'');(async()=>{try{await joinFamily(c);render();toast('Liitytty perheeseen!')}catch(e){toast('Perhettä ei löytynyt. Tarkista koodi.')}})();return false},
  importNew(f){let o;try{o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0}catch(e){toast('Varmuuskopio ei kelpaa');return false}(async()=>{try{if(cloud)await createFamily(o);else{S=o;save()}render();toast('Tiedot siirretty!')}catch(e){toast('Tallennus epäonnistui. Yritä uudelleen.')}})();return false},
  danger(f){if(f.elements.w.value.trim().toUpperCase()!==WORD){toast(`Kirjoita ${WORD}`);return false}close();DANGER[f.dataset.act](f.dataset.id)},
  sizing(f){const ks=kids();const tg={};for(const m of ks){const v=f.elements['w_'+m.id].value;if(v!=='')tg[m.id]=Math.max(0,+v)}
   if(!Object.keys(tg).length){toast('Anna ainakin yhdelle lapselle summa');return false}
-  const conv=toCent();const step=+f.elements.step.value||1;const out=[],warn=[];
-  for(const m of ks){if(!(m.id in tg))continue;m.weekly=tg[m.id];const goal=Math.round(tg[m.id]*100/S.settings.cents);
-   const ts=S.tasks.filter(tk=>tk.who.includes(m.id)&&(tk.kind==='extra'||tk.kind==='chore'));const sched=ts.filter(tk=>perWeek(tk)>0);
-   const now=weekMax(m.id);if(!now){warn.push(`${m.name}: ei aikataulutettuja tehtäviä`);continue}
-   const k=goal/now,ideal=new Map(ts.map(tk=>[tk,ptsFor(tk,m.id)*k])),ratio=new Map(ts.map(tk=>[tk,ptsFor(tk,m.id)?penFor(tk,m.id)/ptsFor(tk,m.id):0]));
-   const v=new Map(ts.map(tk=>[tk,Math.max(step,Math.round(ideal.get(tk)/step)*step)]));
-   const tot=()=>sched.reduce((a,tk)=>a+v.get(tk)*perWeek(tk),0);
-   const cost=()=>Math.abs(tot()-goal)*1000+sched.reduce((a,tk)=>a+Math.abs(v.get(tk)-ideal.get(tk))/Math.max(step,ideal.get(tk)),0);
-   const local=()=>{for(let it=0;it<400;it++){let best=cost(),mv=null;
-     for(const tk of sched)for(const d of[step,-step]){if(v.get(tk)+d<step)continue;v.set(tk,v.get(tk)+d);const c=cost();v.set(tk,v.get(tk)-d);if(c<best-1e-9){best=c;mv=[[tk,d]]}}
-     if(!mv)for(let x=0;x<sched.length;x++)for(let y=x+1;y<sched.length;y++)for(const dx of[step,-step])for(const dy of[step,-step]){const A=sched[x],B=sched[y];if(v.get(A)+dx<step||v.get(B)+dy<step)continue;v.set(A,v.get(A)+dx);v.set(B,v.get(B)+dy);const c=cost();v.set(A,v.get(A)-dx);v.set(B,v.get(B)-dy);if(c<best-1e-9){best=c;mv=[[A,dx],[B,dy]]}}
-     if(!mv)return;for(const[t,d]of mv)v.set(t,v.get(t)+d)}};
-   local();let bestV=new Map(v),bestC=cost();
-   for(let r=0;r<120&&Math.abs(tot()-goal)>0.5;r++){for(const[t,x]of bestV)v.set(t,x);
-     for(let q=0;q<1+(r%4);q++){const t=sched[Math.floor(Math.random()*sched.length)];v.set(t,Math.max(step,v.get(t)+step*(Math.floor(Math.random()*5)-2)))}
-     local();const c=cost();if(c<bestC-1e-9){bestC=c;bestV=new Map(v)}}
-   for(const[t,x]of bestV){t.pts={...(t.pts||{}),[m.id]:x};t.pen={...(t.pen||{}),[m.id]:ratio.get(t)?Math.max(step,Math.round(ratio.get(t)*x/step)*step):0}}
-   out.push(`${esc(m.name)}: ${eur(weekMax(m.id))}`);if(Math.abs(weekMax(m.id)-goal)>0.5)warn.push(`${m.name}: tasan ${eur(goal)} ei löytynyt näillä tehtävillä ja pyöristyksellä`)}
-  // siivoa: jos kaikilla lapsilla sama arvo eikä aikuisia, yhdistä
-  for(const tk of S.tasks){if(!tk.pts)continue;const ch=tk.who.filter(id=>M(id)?.role==='child'),hasP=tk.who.some(id=>M(id)?.role==='parent');
-   for(const id of Object.keys(tk.pts))if(!ch.includes(id)){delete tk.pts[id];if(tk.pen)delete tk.pen[id]}
-   const vals=[...new Set(ch.map(id=>ptsFor(tk,id)))],pens=[...new Set(ch.map(id=>penFor(tk,id)))];
-   if(!hasP&&ch.length&&ch.every(id=>tk.pts[id]!=null)){tk.points=Math.max(...ch.map(id=>tk.pts[id]));tk.penalty=Math.max(...ch.map(id=>penFor(tk,id)))}
-   if(vals.length===1&&pens.length===1&&!hasP){tk.points=vals[0];tk.penalty=pens[0];delete tk.pts;delete tk.pen}
-   else for(const id of ch)if(tk.pts[id]===tk.points&&penFor(tk,id)===tk.penalty){delete tk.pts[id];if(tk.pen)delete tk.pen[id]}
-   if(tk.pts&&!Object.keys(tk.pts).length){delete tk.pts;delete tk.pen}}
+  const conv=toCent();const step=+f.elements.step.value||1;const{out,warn}=fitKids(tg,step);
   modal(`<h3>Pisteet jaettu</h3><p>Täysi viikko nyt: <b>${out.join(', ')}</b>.</p>${warn.length?`<p class="meta">${warn.map(esc).join('<br>')}. Kokeile pienempää pyöristystä tai lisää tehtävä.</p>`:''}${conv?`<p class="meta">Pisteen arvoksi vaihdettiin 1 snt (100 pistettä = 1 €), jotta tasaluvut toimivat. Saldot, historia ja palkintojen hinnat kerrottiin ${conv}:llä, joten niiden euroarvo ei muuttunut.</p>`:''}<p class="meta">Tarkista tehtävät Tehtävät-välilehdeltä.</p><div class="mfoot"><span></span><button class="btn" data-a="close">Selvä</button></div>`)},
  import(f){try{const o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0;S=o;ui.who=null;close();toast('Varmuuskopio palautettu')}catch(e){toast('Varmuuskopio ei kelpaa');return false}}
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const fn=A[b.dataset.a];if(!fn)return;const r=fn(b.dataset,b,e);if(r===false){if(!S||b.dataset.a==='leave')render();return}save();render()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const fn=A[b.dataset.a];if(!fn)return;const r=fn(b.dataset,b,e);if(r===false){if(!S||b.dataset.a==='leave')render();return}if(S)save();render()});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,fn=F[f.dataset.f];if(!fn)return;if(fn(f,e)===false)return;save();render()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').innerHTML)close()});
 
