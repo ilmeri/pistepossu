@@ -153,22 +153,40 @@ const LEVELS=[[0,'Aloittelija'],[150,'Apuri'],[400,'Ahkeroija'],[800,'Siivousnin
 let S, mem=false;
 const LS=k=>{try{return localStorage.getItem(k)}catch(e){mem=true;return null}};
 const LSset=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){mem=true}};
-let fam=null,rev=0,cloud=true,dirty=false,pushing=false;
+let fam=null,rev=0,cloud=true,dirty=false,pushing=false,base=null;
+const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+const idArr=x=>Array.isArray(x)&&x.length>0&&x.every(e=>isObj(e)&&typeof e.id==='string');
+// Kolmisuuntainen yhdistäminen: base = viimeksi palvelimelta saatu, local = tämän laitteen muutokset, server = toisen laitteen muutokset.
+// Id:llä varustetut listat (jäsenet, tehtävät, palkinnot, tapahtumat) yhdistetään alkio kerrallaan; ristiriidassa tämän laitteen muutos voittaa.
+function merge3(b,l,s){if(same(l,b))return clone(s);if(same(s,b))return clone(l);
+  const arrMode=(idArr(l)||idArr(s)||idArr(b))&&[b,l,s].every(x=>x===undefined||Array.isArray(x));
+  if(arrMode){const toMap=a=>Object.fromEntries((a||[]).map(e=>[e.id,e]));const m=merge3(toMap(b),toMap(l),toMap(s));
+    const order=[...(s||[]).map(e=>e.id),...(l||[]).map(e=>e.id)];const seen=new Set(),out=[];for(const id of order)if(!seen.has(id)&&m[id]!==undefined){seen.add(id);out.push(m[id])}return out}
+  if(isObj(l)&&isObj(s)){const B=isObj(b)?b:{},out={};const keys=new Set([...Object.keys(B),...Object.keys(l),...Object.keys(s)]);
+    for(const k of keys){const inB=k in B,inL=k in l,inS=k in s;
+      if(inB&&!inL){if(inS&&!same(s[k],B[k])&&false)out[k]=s[k];continue}
+      if(inB&&!inS){if(!same(l[k],B[k]))out[k]=clone(l[k]);continue}
+      if(!inL){out[k]=clone(s[k]);continue}if(!inS){out[k]=clone(l[k]);continue}
+      const v=merge3(B[k],l[k],s[k]);if(v!==undefined)out[k]=v}return out}
+  return clone(l)}
 const setSync=(t,err)=>{const el=$('#sync');el.textContent=t||'';el.className=err?'err':''};
 const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(14)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
 async function api(method,body){const r=await fetch('/api/state?family='+encodeURIComponent(fam),{method,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});let data={};try{data=await r.json()}catch(e){}return{status:r.status,data}}
-function load(){try{const r=LS(cloud&&fam?'pp-cache-'+fam:KEY);if(r){const o=JSON.parse(r);if(o.S){rev=o.rev||0;return o.S}return o}}catch(e){}return null}
-function save(){if(cloud&&fam){LSset('pp-cache-'+fam,JSON.stringify({S,rev}));dirty=true;clearTimeout(save.t);save.t=setTimeout(push,200)}else LSset(KEY,JSON.stringify(S))}
-async function push(){if(!cloud||!fam||pushing||!dirty)return;pushing=true;dirty=false;setSync('Tallennetaan…');
-  try{const r=await api('PUT',{state:S,rev});
-    if(r.status===200){rev=r.data.rev;LSset('pp-cache-'+fam,JSON.stringify({S,rev}));setSync('')}
-    else if(r.status===409&&r.data.state){S=r.data.state;rev=r.data.rev;LSset('pp-cache-'+fam,JSON.stringify({S,rev}));setSync('');render();toast('Tiedot muuttuivat toisella laitteella. Tee viimeisin muutos uudelleen.')}
+function load(){try{const r=LS(cloud&&fam?'pp-cache-'+fam:KEY);if(r){const o=JSON.parse(r);if(o.S){rev=o.rev||0;base=o.base||clone(o.S);return o.S}return o}}catch(e){}return null}
+const cache=()=>LSset('pp-cache-'+fam,JSON.stringify({S,rev,base}));
+function save(){if(cloud&&fam){dirty=true;cache();clearTimeout(save.t);save.t=setTimeout(push,200)}else LSset(KEY,JSON.stringify(S))}
+async function push(){if(!cloud||!fam||pushing||!dirty)return;pushing=true;dirty=false;setSync('Tallennetaan…');let again=false;
+  try{const sent=clone(S);const r=await api('PUT',{state:sent,rev});
+    if(r.status===200){rev=r.data.rev;base=sent;cache();setSync('')}
+    else if(r.status===409&&r.data.state){const server=r.data.state;S=merge3(base,S,server);base=server;rev=r.data.rev;dirty=true;again=true;cache();if(!$('#modal').innerHTML)render()}
     else throw new Error(r.status)}
   catch(e){dirty=true;setSync('Ei yhteyttä – tallennetaan myöhemmin',true)}
-  finally{pushing=false;if(dirty)setTimeout(push,4000)}}
-async function pull(){if(!cloud||!fam||pushing||dirty)return;try{const r=await api('GET');if(r.status===200&&r.data.rev!==rev&&!dirty&&!pushing){S=r.data.state;rev=r.data.rev;LSset('pp-cache-'+fam,JSON.stringify({S,rev}));if(!$('#modal').innerHTML)render()}if(r.status===200)setSync('')}catch(e){}}
-async function createFamily(state){fam=newCode();rev=0;S=state;const r=await api('PUT',{state:S,rev:0});if(r.status!==200){fam=null;throw new Error(r.status)}rev=r.data.rev;LSset('pp-family',fam);LSset('pp-cache-'+fam,JSON.stringify({S,rev}));ui.who=null}
-async function joinFamily(code){fam=code;const r=await api('GET');if(r.status!==200){fam=null;throw new Error(r.status)}S=r.data.state;rev=r.data.rev;LSset('pp-family',fam);LSset('pp-cache-'+fam,JSON.stringify({S,rev}));ui.who=null}
+  finally{pushing=false;if(dirty)setTimeout(push,again?50:4000)}}
+async function pull(){if(!cloud||!fam||pushing||dirty)return;try{const r=await api('GET');if(r.status===200&&r.data.rev!==rev&&!dirty&&!pushing){S=r.data.state;base=clone(S);rev=r.data.rev;cache();if(!$('#modal').innerHTML)render()}if(r.status===200)setSync('')}catch(e){}}
+async function createFamily(state){fam=newCode();rev=0;S=state;const r=await api('PUT',{state:S,rev:0});if(r.status!==200){fam=null;throw new Error(r.status)}rev=r.data.rev;base=clone(S);LSset('pp-family',fam);cache();ui.who=null}
+async function joinFamily(code){fam=code;const r=await api('GET');if(r.status!==200){fam=null;throw new Error(r.status)}S=r.data.state;rev=r.data.rev;base=clone(S);LSset('pp-family',fam);cache();ui.who=null}
 const emptyState=()=>({v:1,settings:{family:'Meidän perhe',cents:1,pin:''},members:[{id:uid(),name:'Aikuinen',role:'parent',emoji:'🙂',color:COLORS[0],seen:Date.now()}],tasks:[],rewards:[],inst:{},ledger:[],redeem:[]});
 const M=id=>S.members.find(m=>m.id===id);
 const T=id=>S.tasks.find(t=>t.id===id);
@@ -527,7 +545,10 @@ function notifCard(m){const ps=pushState();let main;
   else main=`<p class="meta">${m.role==='child'?'Saat ilmoituksen, kun aikuinen hyväksyy tehtävän, antaa pisteitä tai maksaa viikkorahan.':'Saat ilmoituksen, kun lapsi merkitsee tehtävän tehdyksi tai pyytää palkintoa.'}${ps&&M(ps.m)?` Laite saa nyt ilmoitukset henkilölle ${esc(M(ps.m).name)}.`:''}</p><button class="btn sm" data-a="pushOn">Ota ilmoitukset käyttöön</button>`;
   return `<h2>Ilmoitukset ja äänet</h2><div class="card">${main}<div class="btns" style="justify-content:flex-start;margin-top:10px"><button class="btn sm ghost" data-a="sound">Äänet: ${soundOn()?'päällä':'pois'}</button><button class="btn sm ghost" data-a="testSound">Kuuntele kassakone</button></div></div>`}
 function pinCard(m){return `<h2>Oma PIN-koodi</h2><div class="card"><p class="meta" style="margin-top:0">${m.pin?'Profiilisi on suojattu PIN-koodilla.':'Aseta PIN-koodi, niin sisarukset eivät pääse profiiliisi.'}</p><button class="btn sm ${m.pin?'ghost':''}" data-a="mypinOpen">${m.pin?'Vaihda tai poista PIN':'Aseta PIN-koodi'}</button></div>`}
-function celebrate(m){const n=S.ledger.filter(e=>e.m===m.id&&e.ts>(m.seen||0));if(!n.length)return;m.seen=Date.now();save();const s=n.reduce((a,e)=>a+(e.kind==='payout'||e.kind==='reward'?0:e.amt),0);
+const seenKey=m=>`pp-seen-${fam||'local'}-${m}`;
+const getSeen=m=>{const v=+LS(seenKey(m));if(v)return v;const now=Date.now();LSset(seenKey(m),String(now));return now};
+const setSeen=m=>LSset(seenKey(m),String(Date.now()));
+function celebrate(m){const n=S.ledger.filter(e=>e.m===m.id&&e.ts>getSeen(m.id));if(!n.length)return;setSeen(m.id);const s=n.reduce((a,e)=>a+(e.kind==='payout'||e.kind==='reward'?0:e.amt),0);
   if(s>0){setTimeout(confetti,150);sfx('cash');toast(`+${s} uutta pistettä! ${n.filter(e=>e.amt>0).map(e=>e.why).slice(0,2).join(', ')}`)}else if(s<0){sfx('minus');toast(`${s} pistettä: ${n.find(e=>e.amt<0).why}`)}}
 
 /* ---------- actions ---------- */
@@ -538,7 +559,7 @@ function danger(act,id,title,text){modal(`<h3>${esc(title)}</h3><form data-f="da
  el=>{const i=el.querySelector('[name=w]'),b=el.querySelector('.btn.bad');i.oninput=()=>{b.disabled=i.value.trim().toUpperCase()!==WORD}})}
 const DANGER={
  resetPts(id){const hit=m=>!id||m===id;S.ledger=S.ledger.filter(e=>!hit(e.m));S.redeem=S.redeem.filter(x=>!hit(x.m));if(S.jars)for(const k of Object.keys(S.jars))if(hit(k))delete S.jars[k];for(const k in S.inst)if(hit(S.inst[k].m))delete S.inst[k];
-  for(const m of S.members)if(hit(m.id)){m.seen=Date.now();m.resetAt=today()}if(!id)for(const r of S.rewards)r.created=today();
+  for(const m of S.members)if(hit(m.id)){setSeen(m.id);m.resetAt=today()}if(!id)for(const r of S.rewards)r.created=today();
   toast(id?`${M(id).name}: pisteet nollattu`:'Kaikkien pisteet nollattu')},
  reset(){seed();ui.who=null;toast('Esimerkkiperhe palautettu')},
  wipe(){A.__wipe()}
@@ -547,8 +568,8 @@ const A={
  pick(d){const m=M(d.m);if(needsPin(m)){modal(`<h3>${esc(m.emoji)} ${esc(m.name)}: PIN-koodi</h3><form data-f="pin" data-m="${esc(m.id)}"><input type="password" inputmode="numeric" name="pin" autocomplete="off" aria-label="PIN-koodi"><div class="checks" style="margin-top:10px"><label><input type="checkbox" name="remember" ${m.role==='child'?'checked':''}>Pysy kirjautuneena tällä laitteella</label></div><p class="hint">${m.role==='child'?'Valitse tämä vain omalla laitteellasi. Aikuisen PIN-koodi käy myös.':'Älä valitse tätä yhteisellä laitteella.'}</p><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Avaa</button></div></form>`);return}ui.who=m.id;LSset('pp-who',m.id);ui.tab='';ui.date=today()},
  logout(){ui.who=null;LSset('pp-who',null)},tab(d){ui.tab=d.t;scrollTo(0,0)},
  day(d){ui.date=d.d==='0'?today():addDays(ui.date,+d.d)},
- done(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);delete i.note;i.day=today();if(!tk.review){approve(i);toast(`+${i.pts} pistettä!`);confetti();sfx('cash');M(d.m).seen=Date.now()}else{i.status='submitted';toast('Hienoa! Aikuinen tarkistaa tämän pian.');confetti();sfx('pop');notify(parentIds(),`${M(d.m).name} teki tehtävän`,`${tk.emoji} ${tk.title} – odottaa tarkistusta`,'review')}},
- extra(d){const tk=T(d.t),m=ui.who,i=inst(d.t,m,'x'+Date.now());i.day=today();if(!tk.review){approve(i);me().seen=Date.now();toast(`+${i.pts} pistettä!`);sfx('cash')}else{i.status='submitted';toast('Lähetetty tarkistettavaksi!');sfx('pop');notify(parentIds(),`${me().name} teki lisätehtävän`,`${tk.emoji} ${tk.title} – odottaa tarkistusta`,'review')}confetti()},
+ done(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);delete i.note;i.day=today();if(!tk.review){approve(i);toast(`+${i.pts} pistettä!`);confetti();sfx('cash');setSeen(d.m)}else{i.status='submitted';toast('Hienoa! Aikuinen tarkistaa tämän pian.');confetti();sfx('pop');notify(parentIds(),`${M(d.m).name} teki tehtävän`,`${tk.emoji} ${tk.title} – odottaa tarkistusta`,'review')}},
+ extra(d){const tk=T(d.t),m=ui.who,i=inst(d.t,m,'x'+Date.now());i.day=today();if(!tk.review){approve(i);setSeen(ui.who);toast(`+${i.pts} pistettä!`);sfx('cash')}else{i.status='submitted';toast('Lähetetty tarkistettavaksi!');sfx('pop');notify(parentIds(),`${me().name} teki lisätehtävän`,`${tk.emoji} ${tk.title} – odottaa tarkistusta`,'review')}confetti()},
  approve(d){const i=S.inst[d.k],tk=T(i.t);approve(i);sfx('pop');toast('Hyväksytty');notify([i.m],`+${i.pts} pistettä! 🎉`,`${myName()} hyväksyi: ${tk.emoji} ${tk.title}`,'ok-'+i.m)},
  approveAll(){const g={};queue().forEach(i=>{approve(i);(g[i.m]=g[i.m]||{n:0,p:0}).n++;g[i.m].p+=i.pts});sfx('pop');toast('Kaikki hyväksytty');for(const[m,o]of Object.entries(g))notify([m],`+${o.p} pistettä! 🎉`,`${myName()} hyväksyi ${o.n} ${o.n===1?'tehtävän':'tehtävää'}`,'ok-'+m)},
  pdone(d){const i=inst(d.t,d.m,d.p),tk=T(d.t);i.day=today();approve(i);toast('Merkitty tehdyksi');if(M(d.m)?.role==='child')notify([d.m],`+${i.pts} pistettä! 🎉`,`${myName()} merkitsi tehdyksi: ${tk.emoji} ${tk.title}`,'ok-'+d.m)},
@@ -705,7 +726,7 @@ async function boot(){
   if(fam){S=load();if(S)render()}
   try{const r=await fetch('/api/state?family=probe0000000',{cache:'no-store'});if(r.status===503||r.status===404&&!r.headers.get('content-type')?.includes('json'))cloud=false}catch(e){if(!S)setSync('Ei yhteyttä',true)}
   if(!cloud){fam=null;S=load();render();return}
-  if(fam){try{const r=await api('GET');if(r.status===200){S=r.data.state;rev=r.data.rev;LSset('pp-cache-'+fam,JSON.stringify({S,rev}))}else if(r.status===404&&!S){LSset('pp-family',null);fam=null;toast('Perhettä ei löytynyt')}}catch(e){setSync('Ei yhteyttä – näytetään tallennetut tiedot',true)}}
+  if(fam){try{const r=await api('GET');if(r.status===200){if(dirty&&S&&base){S=merge3(base,S,r.data.state)}else S=r.data.state;base=clone(r.data.state);rev=r.data.rev;cache()}else if(r.status===404&&!S){LSset('pp-family',null);fam=null;toast('Perhettä ei löytynyt')}}catch(e){setSync('Ei yhteyttä – näytetään tallennetut tiedot',true)}}
   render();
   setInterval(()=>{if(document.hidden)return;dirty?push():pull()},8000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
