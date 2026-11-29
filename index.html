@@ -449,7 +449,8 @@ function goalsView(m,compact){const rs=S.rewards.filter(r=>r.who.includes(m.id))
    return `<div class="card goal"><div class="gtop"><span class="ico">${esc(r.emoji)}</span><div class="grow"><h3>${esc(r.title)}</h3><div class="sub">Hinta ${eur(r.cost)}${r.repeat?' · voi lunastaa monta kertaa':''}</div></div></div>
    <div class="bar"><i style="width:${Math.min(100,s.jar/r.cost*100)}%"></i></div>
    <div class="meta">${s.done?'Lunastettu!':`Säästössä <b>${eur(s.jar)}</b>${need?` · puuttuu ${eur(need)}${eta?` · jos säästät kaiken, noin ${eta} ${eta===1?'viikko':'viikkoa'}`:''}`:' · täynnä!'}`}</div>${reqH(s)}
-   <div class="btns">${!s.done&&!s.pending&&kid&&need&&w>0?`<button class="btn ghost" data-a="saveTo" data-r="${esc(r.id)}">Säästä tähän</button>`:''}${btn(r,s,need&&s.jar+s.w>=r.cost?`Lunasta (${eur(need)} käyttövaroista)`:'Lunasta')}</div></div>`}).join('');
+   ${!s.done&&!s.pending&&kid&&need&&w<=0?`<p class="hint" style="margin:0">Sinulla ei ole nyt käyttövaroja säästettäväksi. Tee tehtäviä, niin voit siirtää rahaa tänne.</p>`:''}
+   <div class="btns">${!s.done&&!s.pending&&kid&&need?`<button class="btn ghost" data-a="saveTo" data-r="${esc(r.id)}" ${w>0?'':'disabled'}>Säästä tähän</button>`:''}${btn(r,s,need&&s.jar+s.w>=r.cost?`Lunasta (${eur(need)} käyttövaroista)`:'Lunasta')}</div></div>`}).join('');
   const eaH=ea.map(r=>{const s=rewardState(r,m.id);const pct=s.reqs.length?Math.min(100,s.reqs.reduce((a,q)=>a+Math.min(1,q.have/q.n),0)/s.reqs.length*100):100;
    return `<div class="card goal"><div class="gtop"><span class="ico">${esc(r.emoji)}</span><div class="grow"><h3>${esc(r.title)}</h3><div class="sub">Ilmainen${r.repeat?' · voi ansaita monta kertaa':''}</div></div></div>
    <div class="bar"><i style="width:${pct}%"></i></div>${reqH(s)}<div class="btns">${btn(r,s,'Lunasta palkinto')}</div></div>`}).join('');
