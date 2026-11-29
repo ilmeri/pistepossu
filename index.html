@@ -531,7 +531,7 @@ function settingsView(){return freshCard()+notifCard(me())+`<div class="sec"><h2
   <label class="f">Aikuisten yhteinen PIN-koodi (tyhjä = ei koodia)<input type="password" inputmode="numeric" name="pin" value="${esc(S.settings.pin)}" autocomplete="off"></label>
   <p class="hint">Estää lapsia avaamasta aikuisten näkymää ja avaa tarvittaessa myös lasten profiilit. Lapsille voi asettaa omat koodit kohdasta Perhe → Muokkaa.</p>
   <button class="btn" type="submit">Tallenna</button></form>
-  ${cloud&&fam?`<h2>Laitteet</h2><div class="card"><p class="meta" style="margin-top:0">Avaa tämä linkki lasten ja toisen aikuisen laitteilla, niin kaikki näkevät samat tiedot. Pidä linkki perheen sisällä.</p><input type="text" readonly id="jl" value="${esc(location.origin+'/?perhe='+fam)}"><div class="btns" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-a="copyLink">Kopioi linkki</button><button class="btn ghost" data-a="leave" data-step="0">Poistu perheestä tällä laitteella</button></div></div>`:''}
+  ${cloud&&fam?`<h2>Laitteet</h2><div class="card"><p class="meta" style="margin-top:0">Avaa tämä linkki lasten ja toisen aikuisen laitteilla, niin kaikki näkevät samat tiedot. Pidä linkki perheen sisällä.</p><input type="text" readonly id="jl" value="${esc(location.origin+'/?perhe='+fam)}"><div class="btns" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-a="copyLink">Kopioi linkki</button><button class="btn ghost" data-a="leave">Poistu perheestä tällä laitteella</button></div></div>`:''}
 <h2>Tiedot</h2><div class="card"><p class="meta" style="margin-top:0">${cloud&&fam?'Tiedot tallentuvat pilveen ja päivittyvät kaikille laitteille. Varmuuskopion voi silti ottaa talteen.':'Tiedot tallentuvat tämän laitteen selaimeen.'}</p>
   <div class="btns" style="justify-content:flex-start"><button class="btn ghost" data-a="export">Varmuuskopioi</button><button class="btn ghost" data-a="import">Palauta varmuuskopio</button><button class="btn ghost" data-a="resetPts" data-id="" data-step="0">Nollaa kaikkien pisteet</button><button class="btn ghost" data-a="reset" data-step="0">Palauta esimerkkiperhe</button><button class="btn bad" data-a="wipe" data-step="0">Tyhjennä kaikki</button></div></div>`}
 
@@ -696,7 +696,8 @@ const A={
  testSound(){ac();sfx('cash');return false},
  freshOff(){ui.fresh=false},
  copyLink(){const t=$('#jl');t.select();navigator.clipboard?.writeText(t.value).then(()=>toast('Linkki kopioitu'),()=>toast('Valitse linkki ja kopioi käsin'));return false},
- leave(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Varmasti? Tarvitset linkin palataksesi';return false}LSset('pp-family',null);LSset('pp-cache-'+fam,null);fam=null;S=null;ui.who=null;return false},
+ leave(){const link=location.origin+'/?perhe='+fam;modal(`<h3>Poistu perheestä tällä laitteella</h3><p class="meta">Perheen tiedot säilyvät pilvessä ja muilla laitteilla. Tälle laitteelle pääset takaisin liittymislinkillä, joten kopioi se talteen ennen poistumista.</p><input type="text" readonly id="jl" value="${esc(link)}"><div class="btns" style="justify-content:flex-start;margin-top:8px"><button type="button" class="btn sm ghost" data-a="copyLink">Kopioi linkki</button></div><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button type="button" class="btn bad" data-a="leaveGo">Poistu</button></div>`);return false},
+ leaveGo(){LSset('pp-family',null);LSset('pp-cache-'+fam,null);LSset('pp-who',null);LSset('pp-push',null);close();fam=null;S=null;base=null;rev=0;ui.who=null;ui.wiz=null;return false},
  close(d,b,e){if(e.target===b)close();return false}
 };
 function fitKids(tg,step){const ks=kids();const out=[],warn=[];
@@ -763,7 +764,7 @@ const F={
  saveTo(f){const r=S.rewards.find(r=>r.id===f.dataset.r),s=rewardState(r,ui.who),need=Math.max(0,r.cost-s.jar);const p=Math.min(Math.round((+f.elements.amt.value||0)*100/S.settings.cents),s.w,need);if(p<=0){toast('Ei siirrettävää');return false}jarsOf(ui.who)[r.id]=s.jar+p;close();sfx('cash');confetti();toast(`${eur(p)} säästöön! Possussa nyt ${eur(s.jar+p)}`)},
  import(f){try{const o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0;S=o;ui.who=null;close();toast('Varmuuskopio palautettu')}catch(e){toast('Varmuuskopio ei kelpaa');return false}}
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const fn=A[b.dataset.a];if(!fn)return;const r=fn(b.dataset,b,e);if(r===false){if(!S||b.dataset.a==='leave')render();return}if(S)save();render()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const fn=A[b.dataset.a];if(!fn)return;const r=fn(b.dataset,b,e);if(r===false){if(!S)render();return}if(S)save();render()});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,fn=F[f.dataset.f];if(!fn)return;if(fn(f,e)===false)return;save();render()});
 document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset||!t.dataset.pid||!t.files?.[0])return;try{M(t.dataset.pid).photo=await squareImage(t.files[0],256);save();close();render();toast('Profiilikuva vaihdettu!')}catch(err){toast('Kuvaa ei voitu lukea')}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').innerHTML)close()});
