@@ -57,7 +57,23 @@ button{cursor:pointer}
 .ring .star text{font:800 20px 'Baloo 2',sans-serif;fill:#6b3d00}
 .lvt{font:800 22px/1.1 'Baloo 2',sans-serif;margin:10px 0 2px;color:var(--teal);text-align:center}.lvt small{display:block;font:700 13px Nunito,sans-serif;color:var(--mute);margin-top:2px}
 .ringcol{display:grid;justify-items:center}
-.ring .cam{position:absolute;left:4px;bottom:6px;width:32px;height:32px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:15px}
+.ring .cam{pointer-events:none;}
+.ring .gift{position:absolute;top:-8px;right:-14px;width:58px;height:58px;border:0;background:none;padding:0;cursor:pointer;animation:bob 1.1s ease-in-out infinite;filter:drop-shadow(0 4px 5px rgba(0,0,0,.25))}
+.ring .gift b{position:absolute;top:-2px;right:-4px;background:var(--bad);color:#fff;border-radius:99px;font:800 12px Nunito,sans-serif;padding:1px 7px}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-7deg)}50%{transform:translateY(-7px) rotate(7deg)}}
+.gb{display:block;width:190px;height:190px;margin:8px auto;position:relative;border:0;background:none;cursor:pointer;padding:0}
+.gb svg{width:100%;height:100%;overflow:visible}.gb .lid{transition:transform .55s cubic-bezier(.3,1.5,.6,1),opacity .55s;transform-origin:50% 40%}
+.gb.shake{animation:shake .5s}.gb.open .lid{transform:translate(40px,-90px) rotate(40deg);opacity:0}
+@keyframes shake{0%,100%{transform:rotate(0)}20%{transform:rotate(-8deg)}40%{transform:rotate(8deg)}60%{transform:rotate(-6deg)}80%{transform:rotate(5deg)}}
+.reveal{position:relative;width:200px;height:200px;margin:14px auto 6px}.reveal .rays{position:absolute;inset:-34px;border-radius:50%;background:repeating-conic-gradient(rgba(255,194,61,.45) 0 9deg,transparent 9deg 20deg);animation:spin 9s linear infinite;-webkit-mask:radial-gradient(circle,#000 35%,transparent 70%);mask:radial-gradient(circle,#000 35%,transparent 70%)}
+.reveal .rc{position:absolute;inset:0;border-radius:50%;overflow:hidden;animation:pop .7s cubic-bezier(.3,1.6,.6,1);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+@keyframes pop{from{transform:scale(.15) rotate(-20deg);opacity:0}}@keyframes spin{to{transform:rotate(360deg)}}
+.cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:10px}
+.cc{border:3px solid transparent;border-radius:18px;background:var(--soft);padding:8px 4px;text-align:center;font:700 12px/1.2 Nunito,sans-serif;color:var(--ink);cursor:pointer;min-height:44px}
+.cc .cv{width:70px;height:70px;border-radius:50%;margin:0 auto 6px;overflow:hidden;display:grid;place-items:center}.cc.on{border-color:var(--teal)}.cc.lk{cursor:default;color:var(--mute)}
+.pfpopt{display:grid;gap:10px;margin-top:8px}.pfpopt .btn{min-height:64px;font-size:18px;display:flex;align-items:center;gap:12px;justify-content:flex-start}
+@media(prefers-reduced-motion:reduce){.ring .gift,.reveal .rays,.reveal .rc,.gb.shake{animation:none}}
+position:absolute;left:4px;bottom:6px;width:32px;height:32px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:15px}
 @keyframes lvlfill{from{stroke-dashoffset:var(--c)}}.ring .prog{animation:lvlfill 1s ease-out}
 @media(prefers-reduced-motion:reduce){.ring .prog{animation:none}}
 .lvl{display:flex;gap:12px;align-items:center;margin-top:12px;padding:10px 12px;border-radius:16px;background:color-mix(in srgb,var(--teal) 10%,transparent);text-align:start}
@@ -312,6 +328,118 @@ function overdue(){const t=today(),out=[];for(const m of S.members)for(const tk 
 const queue=()=>Object.values(S.inst).filter(i=>i.status==='submitted'&&T(i.t)&&M(i.m));
 const redeemQ=()=>S.redeem.filter(x=>x.status==='requested'&&M(x.m));
 
+/* ---------- hahmot ---------- */
+// Pistepossun hahmot: parametriset SVG-hahmot (viewBox 0 0 100 100).
+const CHARS=[
+ // [nimi, runko, väri, vatsa, korvat, silmät, suu, asuste, kuvio, tausta]
+ ['Pölypupu','round','#b9b4d6','#efedf8','bunny','big','smile','','', '#efe9ff'],
+ ['Tiskitonttu','pear','#ff8a65','#ffd9cc','','dot','smile','cone','', '#ffe9e2'],
+ ['Sukkasammakko','wide','#78c86c','#dcf4d4','frog','big','open','','spots','#e3f7dd'],
+ ['Murupossu','round','#ffa6c1','#ffe3ec','pig','dot','snout','bow','', '#ffe8f0'],
+ ['Vaahtokissa','bean','#7ccbf0','#e2f5fd','cat','happy','cat','bubbles','', '#e3f4fc'],
+ ['Moppimurmeli','round','#c59a6a','#f2dfc8','bear','big','smile','headband','', '#f7ebdc'],
+ ['Pyykkipanda','round','#f3f3f3','#ffffff','bearblack','big','smile','scarf','panda','#e8eef3'],
+ ['Robo-Rikka','box','#98a6b8','#dfe6ee','antenna','big','grin','','', '#e6ecf3'],
+ ['Lakanalohikäärme','bean','#45b386','#cbf1df','horns','big','open','','stripes','#dcf5ea'],
+ ['Kimallekala','wide','#ffb74d','#ffe8c4','fin','big','o','bubbles','stripes','#fff0d8'],
+ ['Imurisaurus','wide','#5f9fd8','#d6e8f8','horns','dot','grin','','spots','#e1eefa'],
+ ['Vuorijeti','round','#eaf1f7','#ffffff','tuft','big','open','scarf','', '#dde8f2'],
+ ['Tuulipöllö','bean','#8d6e63','#e8d6cc','owl','big','o','','', '#efe2db'],
+ ['Sukkaninja','bean','#3d4a5c','#c8d0db','','ninja','smile','','', '#dfe4ec'],
+ ['Ritarirakki','round','#d6a15f','#f6e2c6','dog','big','smile','helmet','', '#f7ead9'],
+ ['Astropossu','round','#ff9fbd','#ffe2ec','pig','big','snout','space','', '#dde3ff'],
+ ['Kultapossu','round','#f6c445','#fff0b8','pig','happy','snout','sparkles','', '#fff6d6'],
+ ['Saippuasieni','box','#ffe066','#fff6c2','','big','grin','bubbles','spots','#fffbe0'],
+ ['Tulilohikäärme','bean','#ef5350','#ffd3d1','horns','big','open','sparkles','stripes','#ffe3e1'],
+ ['Supersiili','round','#a1785a','#efdccb','spikes','big','grin','cape','', '#f2e7dd'],
+ ['Taikavelho','pear','#8e6bd8','#e3d8fb','','star','smile','wizard','', '#ece5ff'],
+ ['Ufo-ötökkä','wide','#8bd35a','#e4f7d6','antenna','big','open','space','spots','#dfe9ff'],
+ ['Vartijakarhu','round','#5b7fc7','#d8e3f8','bear','big','smile','helmet','', '#e1e9fa'],
+ ['Kristallikettu','bean','#8fe3ee','#e8fbfd','cat','star','cat','sparkles','', '#e4f9fc'],
+ ['Ninjapanda','round','#f3f3f3','#ffffff','bearblack','ninja','smile','','panda','#e3e7ee'],
+ ['Galaksikissa','bean','#2f3a6b','#5d6aa8','cat','star','cat','halo','stars','#d9ddf5'],
+ ['Mitalimursu','wide','#9e9e9e','#e6e6e6','','dot','tusks','medal','', '#ececec'],
+ ['Yksisarvinen','round','#fbe7ff','#ffffff','unicorn','happy','smile','sparkles','', '#fbeaff'],
+ ['Kuningaslohikäärme','bean','#e7b416','#fff0b0','horns','big','grin','crown','stripes','#fff5cc'],
+ ['Kosmo','wide','#6a3fb5','#a98be0','antenna','star','open','halo','stars','#e6dcff']];
+function charSVG(n,sil){const c=CHARS[n-1];if(!c)return'';const[ ,body,col,light,ears,eyes,mouth,acc,pat]=c;
+ const ink='#2b2430',pink='#ff8fab',gold='#ffc23d',W='#fff';
+ const dark=shade(col,-.28);let s='';
+ const st=(d,f,ex)=>`<path d="${d}" fill="${f}" ${ex||''}/>`;
+ const ci=(x,y,r,f,ex)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${ex||''}/>`;
+ const el=(x,y,rx,ry,f,ex)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" ${ex||''}/>`;
+ // takana
+ if(acc==='cape')s+=st('M30 50 L14 94 L86 94 L70 50Z','#e53935');
+ if(acc==='halo')s+=el(50,12,18,5,'none',`stroke="${gold}" stroke-width="3.5"`);
+ // korvat
+ const E={bunny:el(38,22,7,18,col,'transform="rotate(-12 38 22)"')+el(62,22,7,18,col,'transform="rotate(12 62 22)"')+el(38,24,3.5,12,pink,'transform="rotate(-12 38 24)"')+el(62,24,3.5,12,pink,'transform="rotate(12 62 24)"'),
+  cat:st('M26 44 L30 14 L48 32Z',col)+st('M74 44 L70 14 L52 32Z',col)+st('M30 36 L32 22 L41 31Z',pink)+st('M70 36 L68 22 L59 31Z',pink),
+  owl:st('M28 40 L26 16 L44 30Z',dark)+st('M72 40 L74 16 L56 30Z',dark),
+  bear:ci(29,32,10,col)+ci(71,32,10,col)+ci(29,32,5,light)+ci(71,32,5,light),
+  bearblack:ci(29,32,10,ink)+ci(71,32,10,ink),
+  dog:el(24,46,8,16,dark,'transform="rotate(20 24 46)"')+el(76,46,8,16,dark,'transform="rotate(-20 76 46)"'),
+  pig:st('M30 36 L28 20 L44 30Z',dark)+st('M70 36 L72 20 L56 30Z',dark),
+  horns:st('M34 34 Q26 18 36 10 Q34 22 42 30Z','#fff3c4')+st('M66 34 Q74 18 64 10 Q66 22 58 30Z','#fff3c4'),
+  antenna:`<path d="M42 30 L34 10 M58 30 L66 10" stroke="${ink}" stroke-width="2.5" stroke-linecap="round"/>`+ci(34,10,4.5,gold)+ci(66,10,4.5,gold),
+  tuft:st('M40 32 L44 16 L50 30 L56 14 L60 32Z',light),
+  spikes:st('M22 52 L14 40 L26 40 L22 26 L36 32 L40 18 L50 28 L60 18 L64 32 L78 26 L74 40 L86 40 L78 52Z',dark),
+  fin:st('M46 40 Q50 18 64 26 Q56 32 56 40Z',dark),
+  frog:ci(36,36,11,col)+ci(64,36,11,col),
+  unicorn:st('M46 28 L50 4 L54 28Z',gold)+st('M30 38 Q24 26 34 22 Q38 30 40 34Z','#c39bff')+st('M70 38 Q76 26 66 22 Q62 30 60 34Z','#7fd0ff')};
+ s+=E[ears]||'';
+ // runko
+ const B={round:el(50,62,33,31,col),bean:`<rect x="21" y="26" width="58" height="68" rx="29" fill="${col}"/>`,box:`<rect x="20" y="30" width="60" height="62" rx="13" fill="${col}"/>`,
+  pear:st('M50 26 C70 26 76 50 80 70 C84 90 66 94 50 94 C34 94 16 90 20 70 C24 50 30 26 50 26Z',col),wide:el(50,66,40,28,col)};
+ s+=B[body];
+ // vatsa ja kuviot
+ s+=el(50,80,17,11,light);
+ if(pat==='spots')s+=ci(30,60,4,dark,'opacity=".35"')+ci(72,70,5,dark,'opacity=".35"')+ci(66,48,3,dark,'opacity=".35"')+ci(34,78,3,dark,'opacity=".35"');
+ if(pat==='stripes')s+=`<path d="M34 36 q16 -6 32 0 M30 44 q20 -6 40 0" stroke="${dark}" stroke-width="3" fill="none" opacity=".45" stroke-linecap="round"/>`;
+ if(pat==='stars')s+=[[30,62],[70,70],[64,44],[36,80],[58,86]].map(([x,y])=>st(`M${x} ${y-3}l1 2 2 .3-1.5 1.5.4 2.2-1.9-1-1.9 1 .4-2.2-1.5-1.5 2-.3z`,'#fff7c2')).join('');
+ if(pat==='panda')s+=el(40,54,8,9,ink,'transform="rotate(-20 40 54)"')+el(60,54,8,9,ink,'transform="rotate(20 60 54)"');
+ if(ears==='frog')s+=ci(36,36,8,W)+ci(64,36,8,W)+ci(37,37,4,ink)+ci(65,37,4,ink)+ci(35,35,1.5,W)+ci(63,35,1.5,W);
+ // ninjanauha
+ if(eyes==='ninja')s+=`<rect x="18" y="47" width="64" height="13" rx="4" fill="${ink}"/>`+st('M80 50 L94 44 L92 54Z',ink)+st('M80 56 L96 60 L90 64Z',ink);
+ // poskipuna
+ s+=ci(32,66,4.5,pink,'opacity=".55"')+ci(68,66,4.5,pink,'opacity=".55"');
+ // silmät
+ const ey=ears==='frog'?null:54;
+ if(ey){const pair=f=>f(40)+f(60);
+  if(eyes==='big'||eyes==='ninja')s+=pair(x=>ci(x,ey,eyes==='ninja'?5:7.5,W)+ci(x+1,ey+1,eyes==='ninja'?3:4.5,ink)+ci(x-1.5,ey-1.5,1.5,W));
+  if(eyes==='dot')s+=pair(x=>ci(x,ey,4,ink)+ci(x-1,ey-1.3,1.2,W));
+  if(eyes==='happy')s+=`<path d="M34 56 q6 -7 12 0 M54 56 q6 -7 12 0" stroke="${ink}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  if(eyes==='star')s+=pair(x=>st(`M${x} ${ey-7}l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z`,gold,`stroke="${ink}" stroke-width="1.2"`));}
+ // suu
+ const my=ears==='frog'?60:67;
+ const Mo={smile:`<path d="M44 ${my} q6 6 12 0" stroke="${ink}" stroke-width="2.8" fill="none" stroke-linecap="round"/>`,
+  open:st(`M42 ${my-1} q8 12 16 0z`,ink)+el(50,my+3.5,4,2.5,'#ff6f91'),
+  cat:`<path d="M44 ${my} q3 3.5 6 0 q3 3.5 6 0" stroke="${ink}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`,
+  o:el(50,my+1,3.2,4,ink),grin:`<rect x="41" y="${my-2}" width="18" height="8" rx="4" fill="${ink}"/><rect x="43" y="${my-2}" width="14" height="3.5" fill="${W}"/>`,
+  snout:el(50,my,9,6.5,shade(col,-.12))+ci(46.5,my,1.8,ink)+ci(53.5,my,1.8,ink)+`<path d="M46 ${my+9} q4 3 8 0" stroke="${ink}" stroke-width="2.3" fill="none" stroke-linecap="round"/>`,
+  tusks:`<path d="M44 ${my} q6 5 12 0" stroke="${ink}" stroke-width="2.5" fill="none"/>`+st(`M44 ${my+1} l2 12 2 -11z`,W)+st(`M52 ${my+1} l2 12 2 -11z`,W)+el(50,my-3,10,5,shade(col,-.15))};
+ s+=Mo[mouth]||'';
+ // asusteet
+ const A={cone:st('M34 32 L50 0 L66 32Z','#e53935')+ci(50,2,4,W)+`<rect x="31" y="28" width="38" height="7" rx="3.5" fill="${W}"/>`,
+  bow:st('M62 28 l12 -8 v16z','#ff4f8b')+st('M62 28 l-12 -8 v16z','#ff4f8b')+ci(62,28,3.5,'#e0306f'),
+  headband:`<rect x="22" y="36" width="56" height="7" rx="3.5" fill="#ff7043"/>`+st('M76 38 l12 -6 -2 10z','#ff7043'),
+  scarf:`<rect x="24" y="78" width="52" height="9" rx="4.5" fill="#ef5350"/><rect x="58" y="84" width="9" height="14" rx="3" fill="#ef5350"/>`,
+  helmet:st('M22 46 Q22 18 50 18 Q78 18 78 46Z','#b0bec5')+`<rect x="20" y="42" width="60" height="6" rx="3" fill="#78909c"/>`+st('M48 18 L50 6 L52 18Z','#e53935'),
+  space:el(50,58,40,38,'#bfe9ff','opacity=".28" stroke="#9fd8ff" stroke-width="2.5"')+el(36,38,6,3,W,'opacity=".7" transform="rotate(-30 36 38)"'),
+  wizard:st('M28 36 L52 -2 L72 36Z','#5b3fb5')+`<rect x="24" y="32" width="52" height="7" rx="3.5" fill="#4a2f9c"/>`+st('M54 14l2 4 4.4.6-3.2 3 .8 4.4-4-2.1-4 2.1.8-4.4-3.2-3 4.4-.6z',gold),
+  crown:st('M30 30 L30 12 L40 22 L50 8 L60 22 L70 12 L70 30Z',gold,`stroke="#e0a000" stroke-width="1.5"`)+ci(50,20,2.5,'#e53935'),
+  medal:`<path d="M44 80 L40 92 M56 80 L60 92" stroke="#1e88e5" stroke-width="4"/>`+ci(50,92,6,gold,`stroke="#e0a000" stroke-width="1.5"`),
+  sparkles:[[14,24],[86,30],[88,70],[12,72]].map(([x,y])=>st(`M${x} ${y-6}l1.5 4.5 4.5 1.5-4.5 1.5-1.5 4.5-1.5-4.5-4.5-1.5 4.5-1.5z`,gold)).join(''),
+  bubbles:ci(16,30,5,'none',`stroke="#7fc8f8" stroke-width="2"`)+ci(86,24,3.5,'none',`stroke="#7fc8f8" stroke-width="2"`)+ci(88,62,6,'none',`stroke="#7fc8f8" stroke-width="2"`)+ci(12,66,3,'none',`stroke="#7fc8f8" stroke-width="2"`)};
+ s+=A[acc]||'';
+ const f=sil?' style="filter:brightness(0) opacity(.18)"':'';
+ return `<svg viewBox="-4 -6 108 108" width="100%" height="100%"${f} aria-hidden="true">${s}</svg>`}
+function shade(h,a){const n=parseInt(h.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,f=x=>Math.max(0,Math.min(255,Math.round(a<0?x*(1+a):x+(255-x)*a)));return '#'+[f(r),f(g),f(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+
+const GIFT=`<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="14" y="44" width="72" height="50" rx="6" fill="#ff5a5f"/><rect x="44" y="44" width="12" height="50" fill="#ffc23d"/><g class="lid"><rect x="8" y="30" width="84" height="18" rx="5" fill="#ff7a7e"/><rect x="44" y="30" width="12" height="18" fill="#ffd25e"/><path d="M50 30 C38 8 18 14 30 28 Z M50 30 C62 8 82 14 70 28 Z" fill="#ffc23d" stroke="#e99a0b" stroke-width="2"/></g></svg>`;
+const claimedOf=m=>Math.max(1,m.claimed||1);
+const pendingOf=m=>Math.max(0,level(m.id).n-claimedOf(m));
+const charOf=m=>m.char&&m.char<=claimedOf(m)&&CHARS[m.char-1]?m.char:0;
+
 /* ---------- ohjattu aloitus ---------- */
 const AV=['🦊','🦄','🐲','🐼','🐸','🦁','🐯','🐨','🐙','🐵','🐧','🐰'];
 // w = suhteellinen paino (pisteet jaetaan viikkorahan mukaan), pen = miinus suhteessa pisteisiin
@@ -379,7 +507,9 @@ function wizBuild(){const w=ui.wiz,t=today();const ad={id:uid(),name:w.me,role:'
 const ui={who:null,tab:'tasks',date:today()};
 const me=()=>M(ui.who);
 const okPhoto=u=>typeof u==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u);
-const av=(m,sz)=>`<span class="av" style="background:${esc(m.color)}${sz?`;width:${sz}px;height:${sz}px;font-size:${sz*.5}px`:''}">${okPhoto(m.photo)?`<img src="${m.photo}" alt="">`:esc(m.emoji)}</span>`;
+const avInner=m=>{const c=charOf(m);return c?charSVG(c):okPhoto(m.photo)?`<img src="${m.photo}" alt="">`:esc(m.emoji)};
+const avBg=m=>{const c=charOf(m);return c?CHARS[c-1][9]:m.color};
+const av=(m,sz)=>`<span class="av" style="background:${esc(avBg(m))}${sz?`;width:${sz}px;height:${sz}px;font-size:${sz*.5}px`:''}">${avInner(m)}</span>`;
 const pig=`<svg viewBox="0 0 120 96" aria-hidden="true"><ellipse cx="60" cy="90" rx="40" ry="5" fill="#000" opacity=".12"/><circle cx="84" cy="14" r="11" fill="#ffc23d" stroke="#e99a0b" stroke-width="3"/><path d="M84 8v12M80 11h7M80 17h7" stroke="#b97500" stroke-width="2.2" fill="none" stroke-linecap="round"/><rect x="30" y="66" width="13" height="20" rx="5" fill="#e2532a"/><rect x="72" y="66" width="13" height="20" rx="5" fill="#e2532a"/><ellipse cx="58" cy="54" rx="44" ry="31" fill="#ff8a6a"/><ellipse cx="50" cy="44" rx="26" ry="12" fill="#fff" opacity=".22"/><path d="M34 30l-6-16 18 9z" fill="#e2532a"/><rect x="48" y="25" width="24" height="5" rx="2.5" fill="#7a2a12"/><ellipse cx="101" cy="56" rx="10" ry="12" fill="#ffb19b"/><circle cx="99" cy="53" r="2" fill="#7a2a12"/><circle cx="103" cy="59" r="2" fill="#7a2a12"/><circle cx="84" cy="44" r="3.4" fill="#1f2233"/><path d="M14 52q-10-2-6 8" stroke="#e2532a" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`;
 
 function render(){
@@ -419,9 +549,10 @@ function hero(m){const w=wallet(m.id),sv=saved(m.id),l=level(m.id),st=streak(m.i
   const top=S.rewards.filter(r=>r.who.includes(m.id)&&modeOf(r)==='save').map(r=>({r,s:rewardState(r,m.id)})).filter(o=>!o.s.done).sort((a,b)=>b.s.jar/b.r.cost-a.s.jar/a.r.cost||b.r.cost-a.r.cost)[0];
   const pe=p=>S.settings.cents===1?'':` · ${eur(p)}`;
   const R=62,C=2*Math.PI*R,off=C*(1-Math.min(100,l.pct)/100);const own=m.id===ui.who;
-  const ring=`<${own?'button type="button" data-a="photo"':'div'} class="ring" aria-label="Profiilikuva, taso ${l.n}"><svg class="rg" viewBox="0 0 148 148"><defs><linearGradient id="lg${esc(m.id)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd0c4"/><stop offset="1" stop-color="#138d90"/></linearGradient></defs><circle cx="74" cy="74" r="${R}" fill="none" stroke="var(--soft)" stroke-width="11"/><circle class="prog" style="--c:${C}" cx="74" cy="74" r="${R}" fill="none" stroke="url(#lg${esc(m.id)})" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}"/></svg>
-   <span class="ph" style="background:${esc(m.color)}">${okPhoto(m.photo)?`<img src="${m.photo}" alt="">`:esc(m.emoji)}</span>
-   <svg class="star" viewBox="0 0 58 58" aria-hidden="true"><path d="M29 3l7.6 15.6 17.2 2.5-12.4 12.1 2.9 17.1L29 42.2l-15.3 8.1 2.9-17.1L4.2 21.1l17.2-2.5z" fill="#ffc23d" stroke="#e99a0b" stroke-width="2.5" stroke-linejoin="round"/><text x="29" y="35" text-anchor="middle">${l.n}</text></svg>${own?'<span class="cam" aria-hidden="true">📷</span>':''}</${own?'button':'div'}>`;
+  const pend=own?pendingOf(m):0;
+  const ring=`<div class="ring"><svg class="rg" viewBox="0 0 148 148"><defs><linearGradient id="lg${esc(m.id)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd0c4"/><stop offset="1" stop-color="#138d90"/></linearGradient></defs><circle cx="74" cy="74" r="${R}" fill="none" stroke="var(--soft)" stroke-width="11"/><circle class="prog" style="--c:${C}" cx="74" cy="74" r="${R}" fill="none" stroke="url(#lg${esc(m.id)})" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}"/></svg>
+   <${own?'button type="button" data-a="pfp" aria-label="Vaihda profiilikuva tai hahmo"':'span'} class="ph" style="background:${esc(avBg(m))};border:0;padding:0;cursor:${own?'pointer':'default'}">${avInner(m)}</${own?'button':'span'}>
+   <svg class="star" viewBox="0 0 58 58" aria-hidden="true"><path d="M29 3l7.6 15.6 17.2 2.5-12.4 12.1 2.9 17.1L29 42.2l-15.3 8.1 2.9-17.1L4.2 21.1l17.2-2.5z" fill="#ffc23d" stroke="#e99a0b" stroke-width="2.5" stroke-linejoin="round"/><text x="29" y="35" text-anchor="middle">${l.n}</text></svg>${own?'<span class="cam" aria-hidden="true">🎭</span>':''}${pend?`<button type="button" class="gift" data-a="gift" aria-label="Avaa lahja: uusi hahmo">${GIFT}${pend>1?`<b>${pend}</b>`:''}</button>`:''}</div>`;
   levelUp(m,l);
   return `<section class="hero me"><div class="ringcol">${ring}<button type="button" class="lvt" data-a="levels" data-m="${esc(m.id)}" style="background:none;border:0;cursor:pointer">${l.icon} Taso ${l.n} · ${esc(l.name)}<small>${l.next?`Vielä ${num(l.next)} p → ${l.n+1<=2?esc(l.nextName):'taso '+(l.n+1)}`:'Korkein taso!'} · kaikki tasot ›</small></button><small class="meta" style="text-align:center">${''}${st?`🔥 ${st} pv putki`:''}</small></div><div>
   <div class="meta">Tämä viikko</div><div class="bal">${wk.net<0?'−':'+'}${num(Math.abs(wk.net))} <small>pistettä</small></div>
@@ -590,7 +721,7 @@ const setSeen=m=>LSset(seenKey(m),String(Date.now()));
 async function squareImage(file,size){const url=URL.createObjectURL(file);try{const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
   const sd=Math.min(img.naturalWidth,img.naturalHeight),sx=(img.naturalWidth-sd)/2,sy=(img.naturalHeight-sd)/2;const c=document.createElement('canvas');c.width=c.height=size;
   const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(img,sx,sy,sd,sd,0,0,size,size);let q=.82,out=c.toDataURL('image/jpeg',q);while(out.length>45000&&q>.4){q-=.1;out=c.toDataURL('image/jpeg',q)}return out}finally{URL.revokeObjectURL(url)}}
-function levelUp(m,l){if(m.id!==ui.who)return;const k=`pp-lvl-${fam||'local'}-${m.id}`,was=+LS(k)||0;if(!was){LSset(k,String(l.n));return}if(l.n>was){LSset(k,String(l.n));setTimeout(()=>{confetti();sfx('cash');toast(`🎉 Uusi taso! ${l.icon} Taso ${l.n}: ${l.name}`)},700)}else if(l.n<was)LSset(k,String(l.n))}
+function levelUp(m,l){if(m.id!==ui.who)return;const k=`pp-lvl-${fam||'local'}-${m.id}`,was=+LS(k)||0;if(!was){LSset(k,String(l.n));return}if(l.n>was){LSset(k,String(l.n));setTimeout(()=>{confetti();sfx('cash');toast(`🎉 Uusi taso! ${l.icon} Taso ${l.n}: ${l.name}. Avaa lahjapaketti!`)},700)}else if(l.n<was)LSset(k,String(l.n))}
 function celebrate(m){const n=S.ledger.filter(e=>e.m===m.id&&e.ts>getSeen(m.id));if(!n.length)return;setSeen(m.id);const s=n.reduce((a,e)=>a+(e.kind==='payout'||e.kind==='reward'?0:e.amt),0);
   if(s>0){setTimeout(confetti,150);sfx('cash');toast(`+${s} uutta pistettä! ${n.filter(e=>e.amt>0).map(e=>e.why).slice(0,2).join(', ')}`)}else if(s<0){sfx('minus');toast(`${s} pistettä: ${n.find(e=>e.amt<0).why}`)}}
 
@@ -693,10 +824,24 @@ const A={
  newFam(d){(async()=>{try{if(d.kind==='demo'){seed()}else S=emptyState();if(cloud)await createFamily(S);else save();ui.who=null;render();toast('Perhe luotu!')}catch(e){S=null;render();toast('Perheen luonti epäonnistui. Yritä uudelleen.')}})();return false},
  resetPts(d){const m=M(d.id);danger('resetPts',d.id||'',d.id?`Nollaa ${m.name}: pisteet ja historia`:'Nollaa kaikkien pisteet ja historia','Pisteet, tehtävähistoria ja palkintolunastukset poistetaan. Tehtävät, palkinnot ja perheenjäsenet säilyvät. Tätä ei voi perua.')},
  mypinOpen(){const m=me();modal(`<h3>Oma PIN-koodi</h3><form data-f="mypin">${m.pin?'<label class="f">Nykyinen PIN<input type="password" inputmode="numeric" name="cur" autocomplete="off"></label>':''}<label class="f">Uusi PIN (4–8 numeroa${m.pin?', tyhjä = poista':''})<input type="password" inputmode="numeric" name="nw" autocomplete="off"></label><p class="hint">Muista koodi! Jos se unohtuu, aikuinen voi vaihtaa sen.</p><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Tallenna</button></div></form>`)},
+ pfp(){const m=me();modal(`<h3>Profiilikuva</h3><div class="pfpopt"><button type="button" class="btn" data-a="chars">🎭 Hahmot <span class="meta" style="color:inherit;opacity:.85">${claimedOf(m)}/${CHARS.length} avattu</span></button><button type="button" class="btn ghost" data-a="photo">📷 Oma kuva</button>${charOf(m)||okPhoto(m.photo)?`<button type="button" class="btn ghost" data-a="useEmoji">${esc(m.emoji)} Käytä emojia</button>`:''}</div><div class="mfoot"><span></span><button type="button" class="btn ghost" data-a="close">Sulje</button></div>`);return false},
+ chars(){const m=me(),cl=claimedOf(m),lv=level(m.id).n,cur=charOf(m);modal(`<h3>Hahmot</h3><p class="meta">Jokainen uusi taso avaa uuden hahmon. Valitse hahmo profiilikuvaksi.</p><div class="cg">${CHARS.map((c,i)=>{const n=i+1;
+   if(n<=cl)return `<button type="button" class="cc ${cur===n?'on':''}" data-a="pickChar" data-n="${n}"><span class="cv" style="background:${c[9]}">${charSVG(n)}</span>${esc(c[0])}</button>`;
+   if(n<=lv)return `<button type="button" class="cc" data-a="gift"><span class="cv" style="background:#fff1dc">${GIFT}</span>Avaa lahja!</button>`;
+   return `<div class="cc lk"><span class="cv" style="background:var(--card)">${charSVG(n,true)}</span>Taso ${n}</div>`}).join('')}</div><div class="mfoot"><span></span><button type="button" class="btn ghost" data-a="close">Sulje</button></div>`);return false},
+ pickChar(d){const m=me();m.char=+d.n;close();sfx('pop');toast(`${CHARS[m.char-1][0]} on nyt profiilikuvasi!`)},
+ useEmoji(){const m=me();delete m.char;delete m.photo;close();toast('Profiilikuvana emoji')},
+ gift(){const m=me();if(!pendingOf(m))return false;modal(`<h3 style="text-align:center">Sait lahjan! 🎉</h3><p class="meta" style="text-align:center">Uusi taso avasi uuden hahmon. Paina lahjaa!</p><button type="button" class="gb" id="gb" data-a="giftOpen">${GIFT}</button>`);sfx('pop');return false},
+ giftOpen(){const m=me(),gb=$('#gb');if(!gb||gb.dataset.busy)return false;gb.dataset.busy=1;gb.classList.add('shake');sfx('pop');
+  setTimeout(()=>{gb.classList.remove('shake');gb.classList.add('open');const n=claimedOf(m)+1;m.claimed=n;save();
+   setTimeout(()=>{const c=CHARS[n-1],more=pendingOf(m);$('#modal .modal').innerHTML=`<h3 style="text-align:center">Uusi hahmo!</h3><div class="reveal"><div class="rays"></div><div class="rc" style="background:${c[9]}">${charSVG(n)}</div></div>
+    <p style="text-align:center;margin:4px 0 0"><b class="disp" style="font-size:28px">${esc(c[0])}</b><br><span class="meta">Tason ${n} hahmo · ${n}/${CHARS.length}</span></p>
+    <div class="mfoot" style="justify-content:center">${more?`<button type="button" class="btn ghost" data-a="gift">Avaa seuraava lahja (${more})</button>`:'<button type="button" class="btn ghost" data-a="close">Myöhemmin</button>'}<button type="button" class="btn" data-a="pickChar" data-n="${n}">Ota käyttöön</button></div>`;
+    confetti();sfx('cash');render()},420)},520);return false},
  photo(){const m=me();modal(`<h3>Profiilikuva</h3><div style="display:grid;justify-items:center;gap:12px"><span id="pv">${av(m,140)}</span>
   <label class="btn" style="display:inline-grid;place-items:center">Valitse kuva<input type="file" accept="image/*" id="pf" style="display:none"></label>
   ${okPhoto(m.photo)?'<button type="button" class="btn ghost" data-a="photoDel">Poista kuva</button>':''}<p class="hint">Kuva rajataan neliöksi ja pienennetään. Se näkyy koko perheelle.</p></div><div class="mfoot"><span></span><button type="button" class="btn ghost" data-a="close">Sulje</button></div>`,
-  el=>{el.querySelector('#pf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const url=await squareImage(f,256);m.photo=url;save();render();close();toast('Profiilikuva vaihdettu!');sfx('pop')}catch(err){toast('Kuvaa ei voitu lukea')}}});return false},
+  el=>{el.querySelector('#pf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const url=await squareImage(f,256);m.photo=url;delete m.char;save();render();close();toast('Profiilikuva vaihdettu!');sfx('pop')}catch(err){toast('Kuvaa ei voitu lukea')}}});return false},
  levels(d){const m=M(d.m),l=level(m.id),f=S.settings.cents/5;modal(`<h3>Tasot</h3><p class="meta">${esc(m.name)}: ${num(earned(m.id))} pistettä ansaittu kaikkiaan. Seuraavien tasojen nimet paljastuvat, kun pääset niille!</p>
   <div class="list" style="margin-top:10px">${LEVELS.map(([t,n,ic],i)=>{const got=i<l.n,nx=i===l.n;return `<div class="row" style="${got?'':'opacity:.6'}${i+1===l.n?';border:2px solid var(--teal)':''}"><span class="ico">${got?ic:'🔒'}</span><div class="grow"><div class="ttl">Taso ${i+1} · ${got?esc(n):'???'}</div><div class="sub">${num(Math.ceil(t/f))} pistettä${nx?` · vielä ${num(l.next)}`:''}</div></div>${got?'<span class="chip ok">✓</span>':''}</div>`}).join('')}</div><div class="mfoot"><span></span><button type="button" class="btn" data-a="close">Sulje</button></div>`);return false},
  photoDelM(d){delete M(d.id).photo;close();toast('Kuva poistettu')},
