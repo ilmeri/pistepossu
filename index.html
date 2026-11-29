@@ -470,7 +470,7 @@ function settingsView(){return freshCard()+notifCard(me())+`<div class="sec"><h2
 /* ---------- modal + toast + confetti ---------- */
 function modal(html,mount){$('#modal').innerHTML=`<div class="mask" data-a="close"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;mount&&mount($('#modal .modal'));const f=$('#modal input,#modal select');f&&f.focus()}
 const close=()=>{$('#modal').innerHTML=''};
-let tt;function toast(s){let el=$('.toast');if(!el){el=document.createElement('div');el.className='toast';document.body.append(el)}el.textContent=s;clearTimeout(tt);tt=setTimeout(()=>el.remove(),2800)}
+let tt;function toast(s){let el=$('.toast');if(!el){el=document.createElement('div');el.className='toast';document.body.append(el)}el.textContent=s;clearTimeout(tt);tt=setTimeout(()=>el.remove(),Math.max(2800,s.length*60))}
 function confetti(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const c=$('#cf'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;
   const cols=['#ff6b3d','#ffc23d','#16a06f','#2f6fe4','#d6409f'];const ps=Array.from({length:120},()=>({x:innerWidth/2,y:innerHeight*.35,vx:(Math.random()-.5)*14,vy:-Math.random()*13-4,r:Math.random()*6+4,c:cols[Math.random()*5|0],a:Math.random()*6}));let f=0;
   (function step(){x.clearRect(0,0,c.width,c.height);for(const p of ps){p.x+=p.vx;p.y+=p.vy;p.vy+=.45;p.vx*=.99;p.a+=.2;x.fillStyle=p.c;x.save();x.translate(p.x,p.y);x.rotate(p.a);x.fillRect(-p.r/2,-p.r/4,p.r,p.r/2);x.restore()}if(++f<110)requestAnimationFrame(step);else x.clearRect(0,0,c.width,c.height)})()}
@@ -507,7 +507,7 @@ const myName=()=>me()?.name||'Aikuinen';
 function notifCard(m){const ps=pushState();let main;
   if(!cloud)main='<p class="meta">Ilmoitukset toimivat, kun pilvitallennus on käytössä.</p>';
   else if(!pushSupported())main=isIOS&&!standalone()?'<p class="meta">Lisää Pistepossu ensin kotivalikkoon (Safari → Jaa → Lisää Koti-valikkoon) ja avaa se sieltä. Sen jälkeen ilmoitukset voi ottaa käyttöön.</p>':'<p class="meta">Tämä selain ei tue ilmoituksia.</p>';
-  else if(ps&&ps.m===m.id)main=`<p class="meta">Ilmoitukset tulevat tälle laitteelle: <b>${esc(m.name)}</b>.</p><button class="btn sm ghost" data-a="pushOff">Poista ilmoitukset</button>`;
+  else if(ps&&ps.m===m.id)main=`<p class="meta">Ilmoitukset tulevat tälle laitteelle: <b>${esc(m.name)}</b>.</p><div class="btns" style="justify-content:flex-start"><button class="btn sm" data-a="pushTest">Lähetä testi-ilmoitus</button><button class="btn sm ghost" data-a="pushOn">Päivitä tilaus</button><button class="btn sm ghost" data-a="pushOff">Poista ilmoitukset</button></div><p class="hint">Testi-ilmoitus tulee noin 5 sekunnin päästä. Sulje sovellus heti painamisen jälkeen, niin näet sen lukitusnäytöllä.</p>`;
   else main=`<p class="meta">${m.role==='child'?'Saat ilmoituksen, kun aikuinen hyväksyy tehtävän, antaa pisteitä tai maksaa viikkorahan.':'Saat ilmoituksen, kun lapsi merkitsee tehtävän tehdyksi tai pyytää palkintoa.'}${ps&&M(ps.m)?` Laite saa nyt ilmoitukset henkilölle ${esc(M(ps.m).name)}.`:''}</p><button class="btn sm" data-a="pushOn">Ota ilmoitukset käyttöön</button>`;
   return `<h2>Ilmoitukset ja äänet</h2><div class="card">${main}<div class="btns" style="justify-content:flex-start;margin-top:10px"><button class="btn sm ghost" data-a="sound">Äänet: ${soundOn()?'päällä':'pois'}</button><button class="btn sm ghost" data-a="testSound">Kuuntele kassakone</button></div></div>`}
 function celebrate(m){const n=S.ledger.filter(e=>e.m===m.id&&e.ts>(m.seen||0));if(!n.length)return;m.seen=Date.now();save();const s=n.reduce((a,e)=>a+(e.kind==='payout'||e.kind==='reward'?0:e.amt),0);
@@ -592,6 +592,8 @@ const A={
  resetPts(d){const m=M(d.id);danger('resetPts',d.id||'',d.id?`Nollaa ${m.name}: pisteet ja historia`:'Nollaa kaikkien pisteet ja historia','Pisteet, tehtävähistoria ja palkintolunastukset poistetaan. Tehtävät, palkinnot ja perheenjäsenet säilyvät. Tätä ei voi perua.')},
  pushOn(){enablePush(ui.who);return false},
  pushOff(){disablePush();return false},
+ pushTest(){const mid=ui.who;setTimeout(async()=>{try{const r=await fetch('/api/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'notify',family:fam,to:[mid],title:'Pistepossu testi 🐷',body:'Ilmoitukset toimivat!',tag:'test'})});const j=await r.json();
+   if(!r.ok)toast('Virhe '+r.status+': '+(j.error||''));else if(!j.matched)toast('Tälle henkilölle ei löytynyt tilattua laitetta. Paina "Päivitä tilaus".');else if(j.failed?.length)toast(`Lähetys epäonnistui (${j.failed[0].status} ${j.failed[0].host}): ${j.failed[0].body}`);else toast(`Lähetetty ${j.sent} laitteelle`)}catch(e){toast('Ei yhteyttä palvelimeen')}},5000);toast('Testi lähtee 5 sekunnin päästä…');return false},
  sound(){LSset('pp-sound',soundOn()?'0':'1');if(soundOn())sfx('pop')},
  testSound(){ac();sfx('cash');return false},
  freshOff(){ui.fresh=false},

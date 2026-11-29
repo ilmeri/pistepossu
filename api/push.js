@@ -11,7 +11,7 @@ import { redis, configured } from './_redis.js';
 
 const VKEY = 'pistepossu:vapid';
 let vapid = null;
-async function getVapid() {
+async function getVapid(host) {
   if (vapid) return vapid;
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
     vapid = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
@@ -25,7 +25,8 @@ async function getVapid() {
     }
     vapid = { publicKey: pub, privateKey: priv };
   }
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:pistepossu@example.com', vapid.publicKey, vapid.privateKey);
+  // Apple hylkää ilmoitukset, jos subject ei ole kelvollinen mailto: tai https:-osoite.
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || `https://${host || 'pistepossu.vercel.app'}`, vapid.publicKey, vapid.privateKey);
   return vapid;
 }
 
@@ -38,7 +39,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (!configured()) return res.status(503).json({ error: 'storage-not-configured' });
   try {
-    const v = await getVapid();
+    const v = await getVapid(req.headers['x-forwarded-host'] || req.headers.host);
     if (req.method === 'GET') return res.status(200).json({ publicKey: v.publicKey });
     if (req.method !== 'POST') return res.status(405).end();
     const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
@@ -61,21 +62,26 @@ export default async function handler(req, res) {
       const to = new Set((Array.isArray(b.to) ? b.to : []).map((x) => String(x)));
       const all = (await redis(['HGETALL', key])) || [];
       const payload = JSON.stringify({ title: clip(b.title, 80), body: clip(b.body, 200), tag: clip(b.tag, 60), url: '/' });
-      let sent = 0;
+      let sent = 0, matched = 0;
+      const failed = [];
       const jobs = [];
       for (let i = 0; i < all.length; i += 2) {
         let rec;
         try { rec = JSON.parse(all[i + 1]); } catch { continue; }
         if (!to.has(rec.member)) continue;
+        matched++;
         const field = all[i];
         jobs.push(
           webpush.sendNotification(rec.sub, payload, { TTL: 60 * 60 * 24, urgency: 'high' })
             .then(() => { sent++; })
-            .catch((e) => { if (e.statusCode === 404 || e.statusCode === 410) return redis(['HDEL', key, field]); })
+            .catch((e) => {
+              failed.push({ status: e.statusCode || 0, body: clip(e.body || e.message, 200), host: (() => { try { return new URL(rec.sub.endpoint).host; } catch { return ''; } })() });
+              if (e.statusCode === 404 || e.statusCode === 410) return redis(['HDEL', key, field]);
+            })
         );
       }
       await Promise.all(jobs);
-      return res.status(200).json({ sent });
+      return res.status(200).json({ sent, matched, failed });
     }
     return res.status(400).json({ error: 'bad-action' });
   } catch (e) {
