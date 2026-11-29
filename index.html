@@ -159,7 +159,7 @@ async function push(){if(!cloud||!fam||pushing||!dirty)return;pushing=true;dirty
 async function pull(){if(!cloud||!fam||pushing||dirty)return;try{const r=await api('GET');if(r.status===200&&r.data.rev!==rev&&!dirty&&!pushing){S=r.data.state;rev=r.data.rev;LSset('pp-cache-'+fam,JSON.stringify({S,rev}));if(!$('#modal').innerHTML)render()}if(r.status===200)setSync('')}catch(e){}}
 async function createFamily(state){fam=newCode();rev=0;S=state;const r=await api('PUT',{state:S,rev:0});if(r.status!==200){fam=null;throw new Error(r.status)}rev=r.data.rev;LSset('pp-family',fam);LSset('pp-cache-'+fam,JSON.stringify({S,rev}));ui.who=null}
 async function joinFamily(code){fam=code;const r=await api('GET');if(r.status!==200){fam=null;throw new Error(r.status)}S=r.data.state;rev=r.data.rev;LSset('pp-family',fam);LSset('pp-cache-'+fam,JSON.stringify({S,rev}));ui.who=null}
-const emptyState=()=>({v:1,settings:{family:'Meidän perhe',cents:5,pin:''},members:[{id:uid(),name:'Aikuinen',role:'parent',emoji:'🙂',color:COLORS[0],seen:Date.now()}],tasks:[],rewards:[],inst:{},ledger:[],redeem:[]});
+const emptyState=()=>({v:1,settings:{family:'Meidän perhe',cents:1,pin:''},members:[{id:uid(),name:'Aikuinen',role:'parent',emoji:'🙂',color:COLORS[0],seen:Date.now()}],tasks:[],rewards:[],inst:{},ledger:[],redeem:[]});
 const M=id=>S.members.find(m=>m.id===id);
 const T=id=>S.tasks.find(t=>t.id===id);
 const kids=()=>S.members.filter(m=>m.role==='child');
@@ -223,9 +223,12 @@ function approve(i,day){const tk=T(i.t);i.status='approved';i.done=day||today();
 function perWeek(tk){if(tk.active===false||tk.kind!=='chore')return 0;switch(tk.st){case'daily':return 7;case'days':return(tk.days||[]).length;case'weekly':return 1;case'every':return 7/(tk.every||7);case'once':{const w=weekOf(today());return tk.date>=w&&tk.date<=addDays(w,6)?1:0}}return 0}
 function weekMax(m){return S.tasks.reduce((s,tk)=>tk.who.includes(m)?s+tk.points*perWeek(tk):s,0)}
 const kidAvgMax=()=>{const k=kids().map(m=>weekMax(m.id)).filter(x=>x>0);return k.length?k.reduce((a,b)=>a+b,0)/k.length:0};
+function toCent(){const f=S.settings.cents;if(!f||f===1)return 0;const r=x=>Math.round(x*f);
+  for(const e of S.ledger)e.amt=r(e.amt);for(const i of Object.values(S.inst))if(i.pts!=null)i.pts=r(i.pts);
+  for(const tk of S.tasks){tk.points=r(tk.points);tk.penalty=r(tk.penalty||0)}for(const rw of S.rewards)rw.cost=r(rw.cost);S.settings.cents=1;return f}
 function balance(m){return S.ledger.reduce((s,e)=>e.m===m?s+e.amt:s,0)}
 function earned(m){return S.ledger.reduce((s,e)=>e.m===m&&e.amt>0&&(e.kind==='task'||e.kind==='bonus')?s+e.amt:s,0)}
-function level(m){const e=earned(m);let i=0;while(i<LEVELS.length-1&&e>=LEVELS[i+1][0])i++;const lo=LEVELS[i][0],hi=LEVELS[i+1]?.[0];return{n:i+1,name:LEVELS[i][1],pct:hi?(e-lo)/(hi-lo)*100:100,next:hi?hi-e:0}}
+function level(m){const e=earned(m)*S.settings.cents/5;let i=0;while(i<LEVELS.length-1&&e>=LEVELS[i+1][0])i++;const lo=LEVELS[i][0],hi=LEVELS[i+1]?.[0];return{n:i+1,name:LEVELS[i][1],pct:hi?(e-lo)/(hi-lo)*100:100,next:hi?Math.ceil((hi-e)*5/S.settings.cents):0}}
 function weekNet(m,ws){const we=addDays(ws,6);let plus=0,minus=0,paid=0;for(const e of S.ledger){if(e.m!==m||e.day<ws||e.day>we)continue;if(e.kind==='payout')paid-=e.amt;else if(e.kind==='reward'||e.kind==='adjust')continue;else if(e.amt>0)plus+=e.amt;else minus-=e.amt}return{plus,minus,net:plus-minus,paid}}
 function pace(m){const t=today();let s=0;for(const e of S.ledger){if(e.m!==m||e.kind==='payout'||e.kind==='reward'||e.kind==='adjust')continue;if(between(e.day,t)<28)s+=e.amt}return s/4}
 function dayTasks(m,d){return S.tasks.filter(tk=>tk.active!==false&&tk.kind==='chore'&&tk.who.includes(m)&&tk.st!=='weekly'&&tk.st!=='every'&&occurs(tk,d)).map(tk=>({tk,i:peek(tk.id,m,d)}))}
@@ -362,9 +365,10 @@ function moneyView(){const ws=weekOf(ui.date);
 function sizing(){const ks=kids();if(!ks.length)return'';const avg=kidAvgMax();
   return `<div class="card" style="margin-top:12px"><h3>Täysi viikko</h3><p class="meta" style="margin:4px 0 8px">Paljonko viikkorahaa kertyy, jos kaikki aikataulutetut tehtävät tehdään. Lisätehtävät tulevat tämän päälle.</p>
   ${ks.map(m=>{const mx=weekMax(m.id);return `<div class="lg"><span>${esc(m.emoji)} ${esc(m.name)}</span><b>${num(mx)} p = ${eur(mx)}</b></div>`}).join('')}
-  <form data-f="sizing" style="margin-top:12px"><label class="f">Täyden viikon viikkoraha (€)<input type="number" name="eur" min="0.5" step="0.5" value="${avg?Math.round(avg*S.settings.cents/100*2)/2:10}" required></label>
+  <form data-f="sizing" style="margin-top:12px"><div class="two"><label class="f">Täyden viikon viikkoraha (€)<input type="number" name="eur" min="0.5" step="0.5" value="${avg?Math.round(avg*S.settings.cents/100*2)/2:10}" required></label>
+  <label class="f">Pisteet tasalukuina<select name="step"><option value="10" selected>10, 20, 30…</option><option value="5">5, 10, 15…</option><option value="1">mikä tahansa</option></select></label></div>
   <div class="btns" style="justify-content:flex-start"><button class="btn" name="mode" value="points">Jaa pisteet tehtäville</button><button class="btn ghost" name="mode" value="cents">Muuta pisteen arvoa</button></div>
-  <p class="hint"><b>Jaa pisteet tehtäville</b> muuttaa lasten tehtävien ja lisätehtävien pisteet (myös miinukset) niin, että täysi viikko vastaa summaa. Tehtävien keskinäiset suhteet säilyvät, ja saldojen ja palkintojen euroarvo pysyy ennallaan.<br><b>Muuta pisteen arvoa</b> pitää tehtävien pisteet ennallaan mutta muuttaa sitä, paljonko yksi piste on rahaa. Silloin myös säästöjen ja palkintojen euroarvo muuttuu.${ks.length>1?'<br>Jos lapsilla on eri määrä tehtäviä, summa lasketaan heidän keskiarvostaan. Enemmän töitä tekevä saa enemmän.':''}</p></form></div>`}
+  <p class="hint"><b>Jaa pisteet tehtäville</b> muuttaa lasten tehtävien ja lisätehtävien pisteet (myös miinukset) tasaluvuiksi niin, että täysi viikko vastaa summaa. Tehtävien keskinäiset suhteet säilyvät suunnilleen, ja saldojen ja palkintojen euroarvo pysyy ennallaan.<br><b>Muuta pisteen arvoa</b> pitää tehtävien pisteet ennallaan mutta muuttaa sitä, paljonko yksi piste on rahaa. Silloin myös säästöjen ja palkintojen euroarvo muuttuu.${ks.length>1?'<br>Jos lapsilla on eri määrä tehtäviä, summa lasketaan heidän keskiarvostaan. Enemmän töitä tekevä saa enemmän.':''}</p></form></div>`}
 function tasksAdmin(){const g=[['Kotityöt (lapset)',t=>t.kind==='chore'&&t.who.some(id=>M(id)?.role==='child')],['Aikuisten tehtävät',t=>t.kind==='chore'&&!t.who.some(id=>M(id)?.role==='child')],['Lisätehtävät',t=>t.kind==='extra']];
   return `<div class="sec"><h2>Tehtävät</h2><button class="btn" data-a="editTask">+ Uusi tehtävä</button></div>`+g.map(([n,f])=>{const l=S.tasks.filter(f);return `<h2 style="font-size:18px">${n}</h2><div class="list">${l.map(tk=>`<div class="row" ${tk.active===false?'style="opacity:.5"':''}><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${schedText(tk)} · +${tk.points}${tk.penalty?` / −${tk.penalty}`:''}${perWeek(tk)&&tk.who.some(id=>M(id)?.role==='child')?` · ≈ ${eur(tk.points*perWeek(tk))}/vko`:''}${tk.review?'':' · ei tarkastusta'}</div><div class="chips">${tk.who.map(id=>M(id)).filter(Boolean).map(m=>`<span class="chip">${esc(m.emoji)} ${esc(m.name)}</span>`).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editTask" data-id="${esc(tk.id)}">Muokkaa</button></div></div>`).join('')||'<div class="empty">Ei tehtäviä.</div>'}</div>`}).join('')}
 
@@ -488,7 +492,26 @@ const F={
  danger(f){if(f.elements.w.value.trim().toUpperCase()!==WORD){toast(`Kirjoita ${WORD}`);return false}close();DANGER[f.dataset.act](f.dataset.id)},
  sizing(f,e){const target=+f.elements.eur.value;const mode=e.submitter?.value||'points';const avg=kidAvgMax();if(!avg){toast('Lapsilla ei ole aikataulutettuja tehtäviä');return false}
   if(mode==='cents'){S.settings.cents=Math.max(0.1,Math.round(target*100/avg*10)/10);toast(`1 piste = ${S.settings.cents} snt`)}
-  else{const k=target*100/S.settings.cents/avg;for(const tk of S.tasks)if(tk.who.some(id=>M(id)?.role==='child')){tk.points=Math.max(1,Math.round(tk.points*k));tk.penalty=Math.round((tk.penalty||0)*k)}toast('Pisteet jaettu tehtäville')}},
+  else{const conv=toCent();const step=+f.elements.step.value||1,goal=target*100/S.settings.cents;
+   if(Math.abs(goal/step-Math.round(goal/step))>1e-9){toast(`Summa ei mene tasan: ${eur(step)} on pienin askel. Valitse toinen summa tai pyöristys.`);return false}
+   const ks=kids().filter(m=>weekMax(m.id)>0),ts=S.tasks.filter(tk=>tk.who.some(id=>M(id)?.role==='child'));
+   const avg2=kidAvgMax();const ratio=new Map(ts.map(tk=>[tk,tk.points?(tk.penalty||0)/tk.points:0]));const k=goal/avg2;
+   const ideal=new Map(ts.map(tk=>[tk,tk.points*k]));for(const tk of ts)tk.points=Math.max(step,Math.round(ideal.get(tk)/step)*step);
+   const sched=ts.filter(tk=>perWeek(tk)>0);
+   const miss=()=>ks.reduce((c,m)=>c+Math.abs(weekMax(m.id)-goal),0);
+   const cost=()=>miss()*1000+sched.reduce((c,tk)=>c+Math.abs(tk.points-ideal.get(tk))/Math.max(step,ideal.get(tk)),0);
+   const local=()=>{for(let it=0;it<400;it++){let best=cost(),move=null;
+     for(const tk of sched)for(const d of[step,-step]){if(tk.points+d<step)continue;tk.points+=d;const c=cost();tk.points-=d;if(c<best-1e-9){best=c;move=[tk,d]}}
+     if(!move)for(let x=0;x<sched.length;x++)for(let y=x+1;y<sched.length;y++)for(const dx of[step,-step])for(const dy of[step,-step]){const A=sched[x],B=sched[y];if(A.points+dx<step||B.points+dy<step)continue;A.points+=dx;B.points+=dy;const c=cost();A.points-=dx;B.points-=dy;if(c<best-1e-9){best=c;move=[A,dx,B,dy]}}
+     if(!move)return;for(let j=0;j<move.length;j+=2)move[j].points+=move[j+1]}};
+   local();let bestPts=sched.map(tk=>tk.points),bestC=cost();
+   for(let r=0;r<120&&miss()>1e-9;r++){sched.forEach((tk,j)=>tk.points=bestPts[j]);
+     for(let q=0;q<1+(r%4);q++){const tk=sched[Math.floor(Math.random()*sched.length)];tk.points=Math.max(step,tk.points+step*(Math.floor(Math.random()*5)-2))}
+     local();const c=cost();if(c<bestC-1e-9){bestC=c;bestPts=sched.map(tk=>tk.points)}}
+   sched.forEach((tk,j)=>tk.points=bestPts[j]);
+   for(const tk of ts)tk.penalty=Math.round(ratio.get(tk)*tk.points/step)*step;
+   const res=ks.map(m=>`${m.name} ${eur(weekMax(m.id))}`).join(', ');
+   modal(`<h3>Pisteet jaettu</h3><p>Täysi viikko nyt: <b>${esc(res)}</b>.</p>${ks.some(m=>Math.abs(weekMax(m.id)-goal)>1e-6)?`<p class="meta">Tasan ${eur(goal)} ei osunut kaikille, koska ${ks.length>1?'lapsilla on eri tehtävät tai ':''}pienimmät tehtävät ovat jo ${step} pisteen arvoisia. Voit valita pienemmän pyöristyksen tai säätää yksittäisiä tehtäviä.</p>`:''}${conv?`<p class="meta">Pisteen arvoksi vaihdettiin 1 snt (100 pistettä = 1 €), jotta tasaluvut toimivat. Saldot, historia ja palkintojen hinnat kerrottiin ${conv}:llä, joten niiden euroarvo ei muuttunut.</p>`:''}<p class="meta">Tarkista tehtävät Tehtävät-välilehdeltä.</p><div class="mfoot"><span></span><button class="btn" data-a="close">Selvä</button></div>`)}},
  import(f){try{const o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0;S=o;ui.who=null;close();toast('Varmuuskopio palautettu')}catch(e){toast('Varmuuskopio ei kelpaa');return false}}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const fn=A[b.dataset.a];if(!fn)return;const r=fn(b.dataset,b,e);if(r===false){if(!S||b.dataset.a==='leave')render();return}save();render()});
