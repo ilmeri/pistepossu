@@ -394,6 +394,18 @@ function celebrate(m){const n=S.ledger.filter(e=>e.m===m.id&&e.ts>(m.seen||0));i
   if(s>0){setTimeout(confetti,150);toast(`+${s} uutta pistettä! ${n.filter(e=>e.amt>0).map(e=>e.why).slice(0,2).join(', ')}`)}else if(s<0)toast(`${s} pistettä: ${n.find(e=>e.amt<0).why}`)}
 
 /* ---------- actions ---------- */
+const WORD='NOLLAA';
+function danger(act,id,title,text){modal(`<h3>${esc(title)}</h3><form data-f="danger" data-act="${act}" data-id="${esc(id)}"><p class="meta">${esc(text)}</p>
+ <label class="f">Vahvista kirjoittamalla ${WORD}<input type="text" name="w" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+ <div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn bad" disabled>${esc(title.split(':')[0])}</button></div></form>`,
+ el=>{const i=el.querySelector('[name=w]'),b=el.querySelector('.btn.bad');i.oninput=()=>{b.disabled=i.value.trim().toUpperCase()!==WORD}})}
+const DANGER={
+ resetPts(id){const hit=m=>!id||m===id;S.ledger=S.ledger.filter(e=>!hit(e.m));S.redeem=S.redeem.filter(x=>!hit(x.m));for(const k in S.inst)if(hit(S.inst[k].m))delete S.inst[k];
+  for(const m of S.members)if(hit(m.id)){m.seen=Date.now();m.resetAt=today()}if(!id)for(const r of S.rewards)r.created=today();
+  toast(id?`${M(id).name}: pisteet nollattu`:'Kaikkien pisteet nollattu')},
+ reset(){seed();ui.who=null;toast('Esimerkkiperhe palautettu')},
+ wipe(){A.__wipe()}
+};
 const A={
  pick(d){const m=M(d.m);if(m.role==='parent'&&S.settings.pin){modal(`<h3>Aikuisen PIN</h3><form data-f="pin" data-m="${esc(m.id)}"><input type="password" inputmode="numeric" name="pin" autocomplete="off"><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Avaa</button></div></form>`);return}ui.who=m.id;ui.tab='';ui.date=today()},
  logout(){ui.who=null},tab(d){ui.tab=d.t;scrollTo(0,0)},
@@ -447,13 +459,11 @@ const A={
  export(){const j=JSON.stringify(S);modal(`<h3>Varmuuskopio</h3><p class="meta">Kopioi teksti talteen, esim. muistiinpanoihin. Sen voi palauttaa toisella laitteella.</p><textarea readonly id="ex">${esc(j)}</textarea><div class="mfoot"><button class="btn ghost" data-a="close">Sulje</button><button class="btn" data-a="copy">Kopioi</button></div>`)},
  copy(){const t=$('#ex');t.select();navigator.clipboard?.writeText(t.value).then(()=>toast('Kopioitu'),()=>toast('Valitse teksti ja kopioi käsin'));return false},
  import(){modal(`<h3>Palauta varmuuskopio</h3><form data-f="import"><textarea name="j" placeholder="Liitä varmuuskopio tähän" required></textarea><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Palauta</button></div></form>`)},
- reset(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Korvaa kaikki tiedot?';return false}seed();ui.who=null;toast('Esimerkkiperhe palautettu')},
- wipe(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Poista kaikki pysyvästi?';return false}const me0=me();S={v:1,settings:{...S.settings,family:'Meidän perhe'},members:[{...me0,seen:Date.now()}],tasks:[],rewards:[],inst:{},ledger:[],redeem:[]};ui.who=me0.id;toast('Tyhjennetty. Lisää perheenjäsenet ja tehtävät.')},
+ reset(){danger('reset','','Palauta esimerkkiperhe','Kaikki nykyiset tiedot korvataan esimerkkiperheellä. Tätä ei voi perua.')},
+ wipe(){danger('wipe','','Tyhjennä kaikki','Kaikki perheenjäsenet, tehtävät, palkinnot ja pisteet poistetaan. Vain sinun profiilisi jää. Tätä ei voi perua.')},
+ __wipe(){const me0=me();S={v:1,settings:{...S.settings,family:'Meidän perhe'},members:[{...me0,seen:Date.now()}],tasks:[],rewards:[],inst:{},ledger:[],redeem:[]};ui.who=me0.id;toast('Tyhjennetty. Lisää perheenjäsenet ja tehtävät.')},
  newFam(d){(async()=>{try{if(d.kind==='demo'){seed()}else S=emptyState();if(cloud)await createFamily(S);else save();ui.who=null;render();toast('Perhe luotu!')}catch(e){S=null;render();toast('Perheen luonti epäonnistui. Yritä uudelleen.')}})();return false},
- resetPts(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent=d.id?'Varmasti? Tätä ei voi perua':'Nollataanko kaikkien pisteet ja historia?';return false}
-  const hit=m=>!d.id||m===d.id;S.ledger=S.ledger.filter(e=>!hit(e.m));S.redeem=S.redeem.filter(x=>!hit(x.m));for(const k in S.inst)if(hit(S.inst[k].m))delete S.inst[k];
-  for(const m of S.members)if(hit(m.id)){m.seen=Date.now();m.resetAt=today()}for(const r of S.rewards)r.created=r.created&&r.created<today()&&!d.id?today():r.created;
-  close();toast(d.id?`${M(d.id).name}: pisteet nollattu`:'Kaikkien pisteet nollattu')},
+ resetPts(d){const m=M(d.id);danger('resetPts',d.id||'',d.id?`Nollaa ${m.name}: pisteet ja historia`:'Nollaa kaikkien pisteet ja historia','Pisteet, tehtävähistoria ja palkintolunastukset poistetaan. Tehtävät, palkinnot ja perheenjäsenet säilyvät. Tätä ei voi perua.')},
  copyLink(){const t=$('#jl');t.select();navigator.clipboard?.writeText(t.value).then(()=>toast('Linkki kopioitu'),()=>toast('Valitse linkki ja kopioi käsin'));return false},
  leave(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Varmasti? Tarvitset linkin palataksesi';return false}LSset('pp-family',null);LSset('pp-cache-'+fam,null);fam=null;S=null;ui.who=null;return false},
  close(d,b,e){if(e.target===b)close();return false}
@@ -474,6 +484,7 @@ const F={
  settings(f){S.settings.family=f.elements.family.value;S.settings.cents=Math.max(0,+f.elements.cents.value||0);S.settings.pin=f.elements.pin.value.trim();toast('Asetukset tallennettu')},
  join(f){const c=f.elements.code.value.trim().toLowerCase().replace(/.*perhe=/,'');(async()=>{try{await joinFamily(c);render();toast('Liitytty perheeseen!')}catch(e){toast('Perhettä ei löytynyt. Tarkista koodi.')}})();return false},
  importNew(f){let o;try{o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0}catch(e){toast('Varmuuskopio ei kelpaa');return false}(async()=>{try{if(cloud)await createFamily(o);else{S=o;save()}render();toast('Tiedot siirretty!')}catch(e){toast('Tallennus epäonnistui. Yritä uudelleen.')}})();return false},
+ danger(f){if(f.elements.w.value.trim().toUpperCase()!==WORD){toast(`Kirjoita ${WORD}`);return false}close();DANGER[f.dataset.act](f.dataset.id)},
  sizing(f,e){const target=+f.elements.eur.value;const mode=e.submitter?.value||'points';const avg=kidAvgMax();if(!avg){toast('Lapsilla ei ole aikataulutettuja tehtäviä');return false}
   if(mode==='cents'){S.settings.cents=Math.max(0.1,Math.round(target*100/avg*10)/10);toast(`1 piste = ${S.settings.cents} snt`)}
   else{const k=target*100/S.settings.cents/avg;for(const tk of S.tasks)if(tk.who.some(id=>M(id)?.role==='child')){tk.points=Math.max(1,Math.round(tk.points*k));tk.penalty=Math.round((tk.penalty||0)*k)}toast('Pisteet jaettu tehtäville')}},
