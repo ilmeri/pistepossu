@@ -472,7 +472,7 @@ async function boot(){
   if(!cloud){fam=null;S=load();render();return}
   if(fam){try{const r=await api('GET');if(r.status===200){S=r.data.state;rev=r.data.rev;LSset('pp-cache-'+fam,JSON.stringify({S,rev}))}else if(r.status===404&&!S){LSset('pp-family',null);fam=null;toast('Perhettä ei löytynyt')}}catch(e){setSync('Ei yhteyttä – näytetään tallennetut tiedot',true)}}
   render();
-  setInterval(()=>{dirty?push():pull()},8000);
+  setInterval(()=>{if(document.hidden)return;dirty?push():pull()},8000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
   addEventListener('online',()=>{dirty?push():pull()});
 }
