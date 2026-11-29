@@ -1,8 +1,28 @@
 // Pistepossu – perheen tila Upstash Redisissä (Vercel Marketplace -integraatio).
 // GET  /api/state?family=KOODI  -> { state, rev }
 // PUT  /api/state?family=KOODI  body { state, rev } -> { rev } | 409 { state, rev }
-const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+// Tunnistaa Vercelin Upstash-integraation muuttujat myös etuliitteen kanssa (esim. STORAGE_KV_REST_API_URL),
+// ja tarvittaessa johtaa REST-osoitteen redis(s)://-yhteysosoitteesta.
+function findEnv(suffixes) {
+  for (const sfx of suffixes) {
+    if (process.env[sfx]) return process.env[sfx];
+    const k = Object.keys(process.env).find((k) => k.endsWith('_' + sfx));
+    if (k && process.env[k]) return process.env[k];
+  }
+  return '';
+}
+let URL_ = findEnv(['KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL']);
+let TOKEN = findEnv(['KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_TOKEN']);
+if (!URL_ || !TOKEN) {
+  const conn = findEnv(['KV_URL', 'REDIS_URL']);
+  try {
+    const u = new URL(conn);
+    if (u.hostname.endsWith('upstash.io') && u.password) {
+      URL_ = `https://${u.hostname}`;
+      TOKEN = decodeURIComponent(u.password);
+    }
+  } catch {}
+}
 const MAX = 900_000;
 
 async function redis(cmd) {
@@ -24,7 +44,7 @@ return {1, tostring(n)}`;
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!URL_ || !TOKEN) return res.status(503).json({ error: 'storage-not-configured' });
+  if (!URL_ || !TOKEN) return res.status(503).json({ error: 'storage-not-configured', seen: Object.keys(process.env).filter((k) => /REDIS|KV_|UPSTASH/.test(k)) });
   const family = String(req.query.family || '');
   if (!/^[a-z0-9]{10,40}$/.test(family)) return res.status(400).json({ error: 'bad-family' });
   const key = `pistepossu:family:${family}`;
