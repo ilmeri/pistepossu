@@ -564,6 +564,10 @@ function hero(m){const w=wallet(m.id),sv=saved(m.id),l=level(m.id),st=streak(m.i
 
 const undoBtn=i=>`<button class="btn sm ghost" data-a="undo" data-k="${esc(i.k)}">Peru</button>`;
 const notDone=(tk,i)=>`<button class="btn sm bad" data-a="missed" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">${i.p.startsWith('x')?'Hylkää':'Ei tehty'}</button>`;
+const hm=ts=>{const d=new Date(ts);return `${d.getHours()}.${pad(d.getMinutes())}`};
+function remLine(i,P){const r=i.rem[i.rem.length-1],who=M(r.by)?.name||'Aikuinen',n=i.rem.length;
+  return P?`<div class="chips"><span class="chip wait">🔔 Muistutettu klo ${hm(r.ts)}${n>1?` (${n}×)`:''} · ${esc(who)}</span></div>`
+   :`<div class="note" style="color:light-dark(#9a6300,#ffc657)">🔔 ${esc(who)} klo ${hm(r.ts)}: ${esc(r.text)}</div>`}
 function taskRow(o,m,parentMode){const{tk,i}=o,t=today();const P=parentMode;
   const late=(i.p.startsWith('x')?false:due(tk,i.p)<t);const future=!i.p.startsWith('x')&&i.p>t;
   let right='',chip='';
@@ -575,12 +579,12 @@ function taskRow(o,m,parentMode){const{tk,i}=o,t=today();const P=parentMode;
     case'excused':chip=`<span class="chip">Vapautettu</span>`;if(P)right=undoBtn(i);break;
     default:
       if(future)chip=`<span class="chip">Tulossa</span>`;
-      else if(P){right=`<button class="btn sm ok" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Tehty</button>${notDone(tk,i)}<button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button>`}
+      else if(P){right=`<button class="btn sm ok" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Tehty</button>${notDone(tk,i)}<button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button>${M(i.m)?.role==='child'?`<button class="btn sm ghost" data-a="remind" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">🔔 Muistuta</button>`:''}`}
       else right=`<button class="btn" data-a="done" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Tein tämän!</button>`;
       if(late)chip=`<span class="chip bad">Myöhässä</span>`;
   }
   const pp=ptsFor(tk,i.m),pn=penFor(tk,i.m);const sub=tk.st==='weekly'?`Tämän viikon aikana · ${pp} p`:tk.st==='every'?`Viimeistään ${dm(due(tk,i.p))} · ${pp} p`:`${pp} pistettä${pn?` · tekemättä −${pn}`:''}`;
-  return `<div class="row ${i.status==='approved'?'done':''}"><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${sub}</div>${i.note&&i.status==='open'?`<div class="note">Korjattavaa: ${esc(i.note)}</div>`:''}${chip?`<div class="chips">${chip}</div>`:''}</div>${right?`<div class="btns">${right}</div>`:''}</div>`}
+  return `<div class="row ${i.status==='approved'?'done':''}"><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${sub}</div>${i.note&&i.status==='open'?`<div class="note">Korjattavaa: ${esc(i.note)}</div>`:''}${i.status==='open'&&i.rem?.length?remLine(i,P):''}${chip?`<div class="chips">${chip}</div>`:''}</div>${right?`<div class="btns">${right}</div>`:''}</div>`}
 
 function dayNav(){return `<div class="daynav"><button class="round" data-a="day" data-d="-1" aria-label="Edellinen päivä">‹</button><h2>${fmtDay(ui.date)}</h2><button class="round" data-a="day" data-d="1" aria-label="Seuraava päivä">›</button></div>${ui.date!==today()?`<p style="text-align:center;margin:0"><button class="btn sm ghost" data-a="day" data-d="0">Takaisin tähän päivään</button></p>`:''}`}
 function laterBox(later,m,P){return later.length?`<details class="more" style="margin-top:14px"><summary>Myöhemmin tulossa (${later.length})</summary><div class="list">${later.map(o=>taskRow(o,m,P)).join('')}</div><p class="hint">Nämä tulevat tehtävälistaan muistutukseksi ennen määräpäivää. Ne voi tehdä myös etuajassa.</p></details>`:''}
@@ -749,6 +753,13 @@ const A={
  pdone(d){const i=inst(d.t,d.m,d.p),tk=T(d.t);i.day=today();approve(i);toast('Merkitty tehdyksi');if(M(d.m)?.role==='child')notify([d.m],`+${i.pts} pistettä! 🎉`,`${myName()} merkitsi tehdyksi: ${tk.emoji} ${tk.title}`,'ok-'+d.m)},
  missed(d){const tk=T(d.t),i=inst(d.t,d.m,d.p);i.prev=i.status;i.status='missed';i.done=today();const pn=i.p.startsWith('x')?0:penFor(tk,i.m);i.lid=addL(i.m,-pn,'penalty','Jäi tekemättä: '+tk.title);toast(pn?`Ei tehty: −${pn} pistettä`:'Merkitty tekemättömäksi');notify([i.m],pn?`Ei tehty: −${pn} pistettä`:'Ei hyväksytty',`${tk.emoji} ${tk.title}`,'miss-'+i.m)},
  excuse(d){const i=inst(d.t,d.m,d.p);i.prev=i.status;i.status='excused';toast('Vapautettu')},
+ remind(d){const tk=T(d.t),m=M(d.m);const def=`Muista: ${tk.title} ${tk.emoji}`;const quick=['Osa aamurutiinia ☀️','Ennen koulua 🎒','Ennen ruutuaikaa 📱','Ennen iltapalaa 🍞','Hyvä tyyppi, hoidetaan tämä! 💪'];
+  modal(`<h3>🔔 Muistuta: ${esc(m.name)}</h3><form data-f="remind" data-t="${esc(d.t)}" data-m="${esc(d.m)}" data-p="${esc(d.p)}"><p class="meta">${esc(tk.emoji)} ${esc(tk.title)} · ${fmtDay(d.p.startsWith('x')?today():d.p)}</p>
+  <label class="f">Viesti<textarea name="txt" style="min-height:80px;font-family:inherit;font-size:16px">${esc(def)}</textarea></label>
+  <div class="checks">${quick.map(q=>`<button type="button" class="btn sm ghost" data-a="remQ" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+  <p class="hint">${esc(m.name)} saa ilmoituksen, ja muistutus näkyy tehtävän kohdalla. Pisteisiin tämä ei vaikuta.</p>
+  <div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Lähetä muistutus</button></div></form>`);return false},
+ remQ(d){const t=$('#modal [name=txt]');t.value=t.value.replace(/\s*$/,'')+' '+d.v;return false},
  undo(d){const i=S.inst[d.k];if(!i)return false;const tk=T(i.t),was=i.status;
   let idx=i.lid?S.ledger.findIndex(e=>e.id===i.lid):-1;
   if(idx<0&&(was==='approved'||was==='missed')){const kind=was==='approved'?'task':'penalty';for(let j=S.ledger.length-1;j>=0;j--){const e=S.ledger[j];if(e.m===i.m&&e.kind===kind&&e.day===i.done&&(kind==='task'?e.why.startsWith(tk.title):e.why==='Jäi tekemättä: '+tk.title)){idx=j;break}}}
@@ -921,6 +932,8 @@ const F={
   const conv=toCent();const step=+f.elements.step.value||1;const{out,warn}=fitKids(tg,step);
   modal(`<h3>Pisteet jaettu</h3><p>Täysi viikko nyt: <b>${out.join(', ')}</b>.</p>${warn.length?`<p class="meta">${warn.map(esc).join('<br>')}. Kokeile pienempää pyöristystä tai lisää tehtävä.</p>`:''}${conv?`<p class="meta">Pisteen arvoksi vaihdettiin 1 snt (100 pistettä = 1 €), jotta tasaluvut toimivat. Saldot, historia ja palkintojen hinnat kerrottiin ${conv}:llä, joten niiden euroarvo ei muuttunut.</p>`:''}<p class="meta">Tarkista tehtävät Tehtävät-välilehdeltä.</p><div class="mfoot"><span></span><button class="btn" data-a="close">Selvä</button></div>`)},
  saveTo(f){const r=S.rewards.find(r=>r.id===f.dataset.r),s=rewardState(r,ui.who),need=Math.max(0,r.cost-s.jar);const p=Math.min(Math.round((+f.elements.amt.value||0)*100/S.settings.cents),s.w,need);if(p<=0){toast('Ei siirrettävää');return false}jarsOf(ui.who)[r.id]=s.jar+p;close();sfx('cash');confetti();toast(`${eur(p)} säästöön! Possussa nyt ${eur(s.jar+p)}`)},
+ remind(f){const tk=T(f.dataset.t),i=inst(f.dataset.t,f.dataset.m,f.dataset.p);const txt=f.elements.txt.value.trim()||`Muista: ${tk.title}`;
+  (i.rem=i.rem||[]).push({ts:Date.now(),by:ui.who,text:txt.slice(0,300)});close();sfx('pop');toast(`Muistutus lähetetty: ${M(f.dataset.m).name}`);notify([f.dataset.m],`🔔 Muistutus: ${tk.title}`,txt,'rem-'+tk.id)},
  import(f){try{const o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0;S=o;ui.who=null;close();toast('Varmuuskopio palautettu')}catch(e){toast('Varmuuskopio ei kelpaa');return false}}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const fn=A[b.dataset.a];if(!fn)return;const r=fn(b.dataset,b,e);if(r===false){if(!S)render();return}if(S)save();render()});
