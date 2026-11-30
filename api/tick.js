@@ -9,8 +9,10 @@ import { getVapid, sendToMembers } from './_webpush.js';
 
 const TKEY = 'pistepossu:tick';
 const FAMS = 'pistepossu:remfams';
-const QURL = (process.env.QSTASH_URL || 'https://qstash.upstash.io').replace(/\/$/, '');
-const QTOKEN = process.env.QSTASH_TOKEN || '';
+// Vercelin Upstash-integraatio voi lisätä muuttujiin etuliitteen (esim. STORAGE_QSTASH_TOKEN).
+const envAny = (name) => process.env[name] || process.env[Object.keys(process.env).find((k) => k.endsWith('_' + name)) || ''] || '';
+const QURL = (envAny('QSTASH_URL') || 'https://qstash.upstash.io').replace(/\/$/, '');
+const QTOKEN = envAny('QSTASH_TOKEN');
 const WINDOW = 90; // minuuttia muistutusajan jälkeen, jonka sisällä muistutus vielä lähetetään
 
 const CAS = `local cur = redis.call('HGET', KEYS[1], 'rev') or '0'
