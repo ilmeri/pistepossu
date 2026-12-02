@@ -226,9 +226,11 @@ const emptyState=()=>({v:1,settings:{family:'Meidän perhe',cents:1,pin:''},memb
 const M=id=>S.members.find(m=>m.id===id);
 const T=id=>S.tasks.find(t=>t.id===id);
 const kids=()=>S.members.filter(m=>m.role==='child');
-const eur=p=>(p*S.settings.cents/100).toLocaleString('fi-FI',{style:'currency',currency:'EUR'});
+const eur=c=>((c||0)/100).toLocaleString('fi-FI',{style:'currency',currency:'EUR'});
 
-function seed(){
+let seeding=false;
+function seed(){seeding=true;try{seed0()}finally{seeding=false}migrate(S);if(fam||!cloud)save()}
+function seed0(){
   const t=today();
   S={v:1,settings:{family:'Virtasen perhe',cents:5,pin:''},members:[
     {id:'aiti',name:'Äiti',role:'parent',emoji:'🦊',color:'#e5484d',seen:0},
@@ -272,7 +274,7 @@ function seed(){
   for(const m of S.members)m.seen=Date.now();
   if(fam||!cloud)save();
 }
-function addL(m,amt,kind,why,day){if(!amt)return;const id=uid();S.ledger.push({id,m,amt,kind,why,day:day||today(),ts:Date.now()});return id}
+function addL(m,amt,kind,why,day,c){if(seeding){if(!amt)return;const id=uid();S.ledger.push({id,m,amt,kind,why,day:day||today(),ts:Date.now()});return id}if(c==null)c=SCORE(kind)?Math.round(amt*rateOf(m)*100)/100:amt;if(!amt&&!c)return;const id=uid();S.ledger.push({id,m,amt:SCORE(kind)?amt:0,c,kind,why,day:day||today(),ts:Date.now()});return id}
 const key=(t,m,p)=>`${t}|${m}|${p}`;
 function inst(t,m,p){const k=key(t,m,p);return S.inst[k]||(S.inst[k]={k,t,m,p,status:'open'})}
 function peek(t,m,p){return S.inst[key(t,m,p)]||{k:key(t,m,p),t,m,p,status:'open',virtual:true}}
@@ -284,19 +286,35 @@ function schedText(tk){if(tk.kind==='extra')return `Lisätehtävä · ${tk.limit
 
 function approve(i,day){const tk=T(i.t);i.prev=i.status;i.status='approved';i.done=day||today();i.pts=ptsFor(tk,i.m);i.lid=addL(i.m,i.pts,'task',tk.title+(i.p.startsWith('x')?' (lisätehtävä)':''),i.done)}
 function perWeek(tk){if(tk.active===false||tk.kind!=='chore')return 0;switch(tk.st){case'daily':return 7;case'days':return(tk.days||[]).length;case'weekly':return 1;case'every':return 7/(tk.every||7);case'once':{const w=weekOf(today());return tk.date>=w&&tk.date<=addDays(w,6)?1:0}}return 0}
-const ptsFor=(tk,m)=>tk.pts?.[m]??tk.points;
-const penFor=(tk,m)=>tk.pen?.[m]??(tk.pts?.[m]!=null&&tk.points?Math.round((tk.penalty||0)*tk.pts[m]/tk.points):(tk.penalty||0));
-function weekMax(m){return S.tasks.reduce((s,tk)=>tk.who.includes(m)?s+ptsFor(tk,m)*perWeek(tk):s,0)}
-const ptsText=tk=>{const ks=tk.who.map(M).filter(m=>m&&m.role==='child');return tk.pts&&ks.some(m=>ptsFor(tk,m.id)!==tk.points)?ks.map(m=>`${m.name} +${ptsFor(tk,m.id)}${penFor(tk,m.id)?`/−${penFor(tk,m.id)}`:''}`).join(', '):`+${tk.points}${tk.penalty?` / −${tk.penalty}`:''}`};
-const kidAvgMax=()=>{const k=kids().map(m=>weekMax(m.id)).filter(x=>x>0);return k.length?k.reduce((a,b)=>a+b,0)/k.length:0};
-function toCent(){const f=S.settings.cents;if(!f||f===1)return 0;const r=x=>Math.round(x*f);
-  for(const e of S.ledger)e.amt=r(e.amt);for(const i of Object.values(S.inst))if(i.pts!=null)i.pts=r(i.pts);
-  for(const tk of S.tasks){tk.points=r(tk.points);tk.penalty=r(tk.penalty||0);for(const k of['pts','pen'])if(tk[k])for(const id in tk[k])tk[k][id]=r(tk[k][id])}for(const rw of S.rewards)rw.cost=r(rw.cost);if(S.jars)for(const j of Object.values(S.jars))for(const k in j)j[k]=r(j[k]);S.settings.cents=1;return f}
-function balance(m){return S.ledger.reduce((s,e)=>e.m===m?s+e.amt:s,0)}
+// Pisteet ovat kaikille samat (ahkeruus, tasot). Raha on senttejä: jokaisella lapsella oma pisteen arvo,
+// joka lasketaan hänen viikkorahatavoitteestaan. Raha kirjataan tapahtumaan hyväksymishetkellä.
+const ptsFor=(tk)=>tk.points||0;
+const penFor=(tk)=>tk.penalty||0;
+function weekMax(m){return S.tasks.reduce((s,tk)=>tk.who.includes(m)?s+ptsFor(tk)*perWeek(tk):s,0)}
+const ptsText=tk=>`+${tk.points}${tk.penalty?` / −${tk.penalty}`:''}`;
+function rateOf(id){const m=M(id);if(!m)return 1;const mx=weekMax(id);if(m.weekly>0&&mx>0)return m.weekly*100/mx;return m.rate??1}
+const eurP=(id,p)=>eur(p*rateOf(id));
+const centsOf=e=>e.c??e.amt*(S.settings.cents||1);
+const SCORE=k=>k==='task'||k==='bonus'||k==='penalty';
+function balance(m){return S.ledger.reduce((s,e)=>e.m===m?s+centsOf(e):s,0)}
 function earned(m){return S.ledger.reduce((s,e)=>e.m===m&&e.amt>0&&(e.kind==='task'||e.kind==='bonus')?s+e.amt:s,0)}
-function level(m){const e=earned(m)*S.settings.cents/5;let i=0;while(i<LEVELS.length-1&&e>=LEVELS[i+1][0])i++;const lo=LEVELS[i][0],hi=LEVELS[i+1]?.[0];return{n:i+1,name:LEVELS[i][1],icon:LEVELS[i][2],nextName:LEVELS[i+1]?.[1],pct:hi?(e-lo)/(hi-lo)*100:100,next:hi?Math.ceil((hi-e)*5/S.settings.cents):0}}
-function weekNet(m,ws){const we=addDays(ws,6);let plus=0,minus=0,paid=0;for(const e of S.ledger){if(e.m!==m||e.day<ws||e.day>we)continue;if(e.kind==='payout')paid-=e.amt;else if(e.kind==='reward'||e.kind==='adjust')continue;else if(e.amt>0)plus+=e.amt;else minus-=e.amt}return{plus,minus,net:plus-minus,paid}}
-function pace(m){const t=today();let s=0;for(const e of S.ledger){if(e.m!==m||e.kind==='payout'||e.kind==='reward'||e.kind==='adjust')continue;if(between(e.day,t)<28)s+=e.amt}return s/4}
+function level(m){const e=earned(m)/5;let i=0;while(i<LEVELS.length-1&&e>=LEVELS[i+1][0])i++;const lo=LEVELS[i][0],hi=LEVELS[i+1]?.[0];return{n:i+1,name:LEVELS[i][1],icon:LEVELS[i][2],nextName:LEVELS[i+1]?.[1],pct:hi?(e-lo)/(hi-lo)*100:100,next:hi?Math.ceil((hi-e)*5):0}}
+// plus/minus/net = pisteet; netC/paid = senttejä
+function weekNet(m,ws){const we=addDays(ws,6);let plus=0,minus=0,netC=0,paid=0;for(const e of S.ledger){if(e.m!==m||e.day<ws||e.day>we)continue;if(e.kind==='payout')paid-=centsOf(e);else if(SCORE(e.kind)){if(e.amt>0)plus+=e.amt;else minus-=e.amt;netC+=centsOf(e)}}return{plus,minus,net:plus-minus,netC,paid}}
+function pace(m){const t=today();let s=0;for(const e of S.ledger){if(e.m!==m||!SCORE(e.kind))continue;if(between(e.day,t)<28)s+=centsOf(e)}return s/4}
+// Kertaluonteinen muunnos (v1 -> v2): pisteet 1 snt -mittakaavaan, raha senteiksi, lapsikohtaiset tehtäväpisteet yhteisiksi.
+function migrate(st){if((st.v||1)>=2)return false;const k=st.settings.cents||1;const ch=st.members.filter(m=>m.role==='child');
+  const old={};for(const m of ch){const pts=st.tasks.reduce((a,tk)=>tk.who.includes(m.id)&&tk.active!==false&&tk.kind==='chore'?a+(tk.pts?.[m.id]??tk.points)*perWeek(tk):a,0);old[m.id]=m.weekly>0?m.weekly:Math.round(pts*k)/100}
+  for(const e of st.ledger){if(e.c!=null)continue;e.c=e.amt*k;e.amt=SCORE(e.kind)?e.amt*k:0}
+  const avg=a=>a.reduce((x,y)=>x+y,0)/a.length,r5=x=>Math.max(1,Math.round(x/5)*5);
+  for(const tk of st.tasks){const kk=tk.who.filter(id=>ch.some(m=>m.id===id));
+    if(tk.pts&&kk.length){const v=kk.map(id=>tk.pts[id]??tk.points),pn=kk.map(id=>tk.pen?.[id]??tk.penalty??0);tk.points=r5(avg(v));tk.penalty=avg(pn)>0?r5(avg(pn)):0}
+    delete tk.pts;delete tk.pen;tk.points=Math.round((tk.points||0)*k);tk.penalty=Math.round((tk.penalty||0)*k)}
+  for(const r of st.rewards){r.cost=Math.round((r.cost||0)*k);delete r.mode;for(const q of r.reqs||[])if(q.t==='__pts')q.n=Math.round(q.n*k)}
+  for(const j of Object.values(st.jars||{}))for(const key in j)j[key]=j[key]*k;
+  for(const i of Object.values(st.inst||{}))if(i.pts!=null)i.pts=i.pts*k;
+  for(const m of ch)if(old[m.id]>0)m.weekly=Math.round(old[m.id]*100)/100;
+  st.settings.cents=1;st.v=2;return true}
 function dayTasks(m,d){return S.tasks.filter(tk=>tk.active!==false&&tk.kind==='chore'&&tk.who.includes(m)&&tk.st!=='weekly'&&tk.st!=='every'&&occurs(tk,d)).map(tk=>({tk,i:peek(tk.id,m,d)}))}
 const leadOf=tk=>tk.lead!=null&&tk.lead!==''?+tk.lead:Math.max(1,Math.min(7,Math.ceil((tk.every||7)/4)));
 // Jakotehtävät: viikkotehtävät näkyvät koko viikon; harvemmin tehtävät vasta muistutusajan sisällä ennen määräpäivää.
@@ -465,7 +483,7 @@ function wizRead(){const w=ui.wiz,f=$('#wizf');if(!w||!f)return;const e=f.elemen
   if(w.step===0){w.family=v('family');w.me=v('me');w.meEmoji=v('meEmoji')||w.meEmoji;w.adult2=v('adult2')}
   if(w.step===1)w.kids=w.kids.map((k,i)=>({name:v('kn'+i)??k.name,emoji:v('ke'+i)||k.emoji,eur:e['kw'+i]?.value===''?'':Math.max(0,+(e['kw'+i]?.value??k.eur))}));
   if(w.step===2){w.tpl=new Set([...f.querySelectorAll('[name=tpl]:checked')].map(x=>x.value))}
-  if(w.step===3){w.rtpl=new Set([...f.querySelectorAll('[name=rtpl]:checked')].map(x=>x.value));w.goal=v('goal');w.goalEur=v('goalEur');w.pin=v('pin');w.step10=e.step10.checked}}
+  if(w.step===3){w.rtpl=new Set([...f.querySelectorAll('[name=rtpl]:checked')].map(x=>x.value));w.goal=v('goal');w.goalEur=v('goalEur');w.pin=v('pin')}}
 function wizValid(){const w=ui.wiz;if(w.step===0&&!w.me)return'Kirjoita oma nimesi';
   if(w.step===1){const k=w.kids.filter(k=>k.name);if(!k.length)return'Lisää ainakin yksi lapsi';if(k.some(k=>!(k.eur>0)))return'Anna jokaiselle lapselle viikkoraha'}
   if(w.step===2&&!TPL.some(t=>w.tpl.has(t.id)&&t.kind!=='extra'))return'Valitse ainakin yksi aikataulutettu tehtävä';return''}
@@ -488,7 +506,7 @@ function wizView(){const w=ui.wiz,N=4,step=w.step;const hdr=['Perhe','Lapset ja 
    <div class="two" style="grid-template-columns:minmax(0,1fr) 110px"><label class="f">Mitä säästetään?<input type="text" name="goal" value="${esc(w.goal)}" placeholder="Esim. Nintendo Switch 2"></label><label class="f">Hinta €<input type="number" name="goalEur" min="1" inputmode="decimal" value="${esc(w.goalEur)}"></label></div>
    <h3 style="margin:18px 0 0">Aikuisten PIN-koodi (suositus)</h3>
    <label class="f">Estää lapsia avaamasta aikuisen näkymää<input type="password" inputmode="numeric" name="pin" value="${esc(w.pin)}" autocomplete="off" placeholder="Esim. 4 numeroa"></label>
-   <div class="checks"><label><input type="checkbox" name="step10" ${w.step10?'checked':''}>Pyöristä pisteet kymmeniin (10, 20, 30…)</label></div>`;
+`;
   return `<header class="top"><div class="toprow"><h1>Uusi perhe</h1><button class="pillbtn" data-a="wizCancel">Peruuta</button></div></header>
   <main class="wrap">${dots}<p class="meta">Vaihe ${step+1}/${N}</p><h2 style="margin-top:4px;font-size:28px">${hdr}</h2>
   <form id="wizf" data-f="wiz">${body}<div class="mfoot" style="margin-top:22px">${step?'<button type="button" class="btn ghost" data-a="wizBack">Takaisin</button>':'<span></span>'}<button class="btn">${step===N-1?'Luo perhe':'Seuraava'}</button></div></form></main>`}
@@ -496,12 +514,12 @@ function wizBuild(){const w=ui.wiz,t=today();const ad={id:uid(),name:w.me,role:'
   const members=[ad];if(w.adult2)members.push({id:uid(),name:w.adult2,role:'parent',emoji:'🐻',color:COLORS[6],seen:Date.now()});
   const ks=w.kids.filter(k=>k.name).map((k,i)=>({id:uid(),name:k.name,role:'child',emoji:k.emoji||AV[(i+1)%AV.length],color:COLORS[[3,4,7,1,5,2][i%6]],seen:Date.now(),weekly:+k.eur}));members.push(...ks);
   const kidIds=ks.map(k=>k.id);
-  const tasks=TPL.filter(x=>w.tpl.has(x.id)).map(x=>({id:uid(),title:x.title,emoji:x.emoji,points:x.w*10,penalty:x.kind==='extra'?0:Math.round(x.w*10*(x.pen??1)),kind:x.kind||'chore',st:x.st||'daily',days:x.days||[],limit:x.limit||0,every:30,start:t,date:t,who:[...kidIds],review:true,created:t}));
+  const tasks=TPL.filter(x=>w.tpl.has(x.id)).map(x=>({id:uid(),title:x.title,emoji:x.emoji,points:x.w*20,penalty:x.kind==='extra'?0:Math.round(x.w*20*(x.pen??1)),kind:x.kind||'chore',st:x.st||'daily',days:x.days||[],limit:x.limit||0,every:30,start:t,date:t,who:[...kidIds],review:true,created:t}));
   const rewards=RTPL.filter(r=>w.rtpl.has(r.id)).map(r=>({id:uid(),title:r.title,emoji:r.emoji,mode:'save',cost:Math.round(r.eur*100),who:[...kidIds],reqs:[],repeat:r.repeat,created:t}));
   rewards.push({id:uid(),title:'Ahkeruuspalkinto: saat valita perheen viikonlopun ohjelman',emoji:'🏆',mode:'earn',cost:0,who:[...kidIds],reqs:[{t:'__pts',n:Math.round(Math.max(...ks.map(k=>k.weekly),5)*100*3)}],repeat:true,created:t});
   if(w.goal&&+w.goalEur>0)rewards.unshift({id:uid(),title:w.goal,emoji:'🎯',mode:'save',cost:Math.round(+w.goalEur*100),who:[...kidIds],reqs:[],repeat:false,created:t});
   S={v:1,settings:{family:w.family||'Meidän perhe',cents:1,pin:w.pin||'',tz:(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){return'Europe/Helsinki'}})()},members,tasks,rewards,inst:{},ledger:[],redeem:[]};
-  const tg={};for(const k of ks)tg[k.id]=k.weekly;fitKids(tg,w.step10?10:1);return ad.id}
+  return ad.id}
 
 /* ---------- ui state ---------- */
 const ui={who:null,tab:'tasks',date:today()};
@@ -514,6 +532,7 @@ const pig=`<svg viewBox="0 0 120 96" aria-hidden="true"><ellipse cx="60" cy="90"
 
 function render(){
   const a=$('#app');
+  if(S&&migrate(S))save();
   if(!S){a.innerHTML=setupView();return}
   if(!ui.who||!me()){a.innerHTML=picker();return}
   const m=me(),P=m.role==='parent';
@@ -547,7 +566,6 @@ ${!cloud?'<p class="hint">Pilvitallennus ei ole käytössä: tiedot tallentuvat 
 
 function hero(m){const w=wallet(m.id),sv=saved(m.id),l=level(m.id),st=streak(m.id),life=earned(m.id),mx=weekMax(m.id),wk=weekNet(m.id,weekOf(today()));
   const top=S.rewards.filter(r=>r.who.includes(m.id)&&modeOf(r)==='save').map(r=>({r,s:rewardState(r,m.id)})).filter(o=>!o.s.done).sort((a,b)=>b.s.jar/b.r.cost-a.s.jar/a.r.cost||b.r.cost-a.r.cost)[0];
-  const pe=p=>S.settings.cents===1?'':` · ${eur(p)}`;
   const R=62,C=2*Math.PI*R,off=C*(1-Math.min(100,l.pct)/100);const own=m.id===ui.who;
   const pend=own?pendingOf(m):0;
   const ring=`<div class="ring"><svg class="rg" viewBox="0 0 148 148"><defs><linearGradient id="lg${esc(m.id)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd0c4"/><stop offset="1" stop-color="#138d90"/></linearGradient></defs><circle cx="74" cy="74" r="${R}" fill="none" stroke="var(--soft)" stroke-width="11"/><circle class="prog" style="--c:${C}" cx="74" cy="74" r="${R}" fill="none" stroke="url(#lg${esc(m.id)})" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}"/></svg>
@@ -556,9 +574,9 @@ function hero(m){const w=wallet(m.id),sv=saved(m.id),l=level(m.id),st=streak(m.i
   levelUp(m,l);
   return `<section class="hero me"><div class="ringcol">${ring}<button type="button" class="lvt" data-a="levels" data-m="${esc(m.id)}" style="background:none;border:0;cursor:pointer">${l.icon} Taso ${l.n} · ${esc(l.name)}<small>${l.next?`Vielä ${num(l.next)} p → ${l.n+1<=2?esc(l.nextName):'taso '+(l.n+1)}`:'Korkein taso!'} · kaikki tasot ›</small></button><small class="meta" style="text-align:center">${''}${st?`🔥 ${st} pv putki`:''}</small></div><div>
   <div class="meta">Tämä viikko</div><div class="bal">${wk.net<0?'−':'+'}${num(Math.abs(wk.net))} <small>pistettä</small></div>
-  <div class="meta">${eur(wk.net)}${mx?` / täysi viikko ${eur(mx)}`:''}${wk.minus?` · miinuksia −${num(wk.minus)}`:''}${mx&&wk.net>mx?' · yli tavoitteen lisätehtävillä!':''}</div>
+  <div class="meta">${eur(wk.netC)}${mx?` / täysi viikko ${eurP(m.id,mx)}`:''}${wk.minus?` · miinuksia −${num(wk.minus)}`:''}${mx&&wk.net>mx?' · yli tavoitteen lisätehtävillä!':''}</div>
   ${mx?`<div class="bar"><i style="width:${Math.max(0,Math.min(100,wk.net/mx*100))}%"></i></div>`:''}
-  <div class="kv" style="text-align:start"><div><b>${eur(w)}</b><span>käyttövarat</span></div><div><b>${eur(sv)}</b><span>säästössä</span></div><div><b>${num(life)}</b><span>pistettä ansaittu kaikkiaan${pe(life)}</span></div></div>
+  <div class="kv" style="text-align:start"><div><b>${eur(w)}</b><span>käyttövarat</span></div><div><b>${eur(sv)}</b><span>säästössä</span></div><div><b>${num(life)}</b><span>pistettä ansaittu kaikkiaan</span></div></div>
   ${top?`<div style="margin-top:10px"><div class="meta">Säästöpossu: <b>${esc(top.r.title)}</b> · ${eur(top.s.jar)} / ${eur(top.r.cost)}</div><div class="bar"><i style="width:${Math.min(100,top.s.jar/top.r.cost*100)}%"></i></div></div>`:''}
   </div></section>`}
 
@@ -621,14 +639,14 @@ function goalsView(m,compact){const rs=S.rewards.filter(r=>r.who.includes(m.id))
 
 function historyView(m){const ws=weekOf(today());const w=weekNet(m.id,ws);
   const L=S.ledger.filter(e=>e.m===m.id).sort((a,b)=>a.day===b.day?b.ts-a.ts:a.day<b.day?1:-1).slice(0,80);
-  return `<h2>Tämä viikko</h2><div class="kv"><div><b class="plus">+${num(w.plus)}</b><span>ansaittu</span></div><div><b class="minus">−${num(w.minus)}</b><span>miinukset</span></div><div><b>${eur(Math.max(0,w.net))}</b><span>viikon arvo</span></div></div>
-  <h2>Tapahtumat</h2><div class="card">${L.map(e=>`<div class="lg"><span><span class="meta">${dm(e.day)}</span> ${esc(e.why)}</span><b class="${e.amt>0?'plus':'minus'}">${e.amt>0?'+':'−'}${num(Math.abs(e.amt))}</b></div>`).join('')||'<p class="meta">Ei tapahtumia vielä.</p>'}</div>`}
+  return `<h2>Tämä viikko</h2><div class="kv"><div><b class="plus">+${num(w.plus)}</b><span>ansaittu</span></div><div><b class="minus">−${num(w.minus)}</b><span>miinukset</span></div><div><b>${eur(Math.max(0,w.netC))}</b><span>viikon tienesti</span></div></div>
+  <h2>Tapahtumat</h2><div class="card">${L.map(e=>{const c=centsOf(e);const pts=e.amt?`${e.amt>0?'+':'−'}${num(Math.abs(e.amt))} p`:'';const mon=c?`${c>0?'+':'−'}${eur(Math.abs(c))}`:'';return `<div class="lg"><span><span class="meta">${dm(e.day)}</span> ${esc(e.why)}</span><b class="${(e.amt||c)>0?'plus':'minus'}" style="text-align:right">${pts}${pts&&mon?'<br><span class="meta" style="font-weight:700">'+mon+'</span>':mon}</b></div>`}).join('')||'<p class="meta">Ei tapahtumia vielä.</p>'}</div>`}
 
 /* ----- parent views ----- */
 function reviewView(){const q=queue().sort((a,b)=>(a.day||a.p)<(b.day||b.p)?1:-1),rq=redeemQ(),od=overdue();
   return `<div class="sec"><h2>Tarkastettavat (${q.length})</h2>${q.length>1?'<button class="btn sm ok" data-a="approveAll">Hyväksy kaikki</button>':''}</div>
   <div class="list">${q.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${i.p.startsWith('x')?'lisätehtävä '+dm(i.day):fmtDay(i.p)} · +${ptsFor(tk,i.m)}</div></div><div class="btns"><button class="btn sm ok" data-a="approve" data-k="${esc(i.k)}">Hyväksy</button><button class="btn sm ghost" data-a="sendback" data-k="${esc(i.k)}">Palauta</button>${notDone(tk,i)}</div></div>`}).join('')||'<div class="empty">Ei tarkastettavaa. Hienoa!</div>'}</div>
-  ${rq.length?`<h2>Palkintopyynnöt</h2><div class="list">${rq.map(x=>{const r=S.rewards.find(r=>r.id===x.r),m=M(x.m);if(!r)return'';return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(r.emoji)} ${esc(r.title)}</div><div class="sub">${esc(m.name)} · −${num(r.cost)} pistettä (saldo ${num(balance(m.id))})</div></div><div class="btns"><button class="btn sm ok" data-a="rok" data-id="${esc(x.id)}">Myönnä</button><button class="btn sm ghost" data-a="rno" data-id="${esc(x.id)}">Hylkää</button></div></div>`}).join('')}</div>`:''}
+  ${rq.length?`<h2>Palkintopyynnöt</h2><div class="list">${rq.map(x=>{const r=S.rewards.find(r=>r.id===x.r),m=M(x.m);if(!r)return'';return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(r.emoji)} ${esc(r.title)}</div><div class="sub">${esc(m.name)} · ${r.cost?`hinta ${eur(r.cost)} (possussa ${eur(jarsOf(m.id)[r.id]||0)})`:'ilmainen palkinto'}</div></div><div class="btns"><button class="btn sm ok" data-a="rok" data-id="${esc(x.id)}">Myönnä</button><button class="btn sm ghost" data-a="rno" data-id="${esc(x.id)}">Hylkää</button></div></div>`}).join('')}</div>`:''}
   ${od.length?`<h2>Jäi tekemättä? (${od.length})</h2><p class="meta" style="margin-top:-4px">Viimeisen viikon tehtävät, joita ei merkitty tehdyiksi. Päätä, tuleeko miinusta.</p><div class="list">${od.map(i=>{const tk=T(i.t),m=M(i.m);return `<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(tk.emoji)} ${esc(tk.title)}</div><div class="sub">${esc(m.name)} · ${tk.st==='weekly'?'viime viikko':fmtDay(i.p)}</div></div><div class="btns"><button class="btn sm ok" data-a="pdone" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Oli tehty</button>${notDone(tk,i)}<button class="btn sm ghost" data-a="excuse" data-t="${esc(tk.id)}" data-m="${esc(i.m)}" data-p="${esc(i.p)}">Vapauta</button></div></div>`}).join('')}</div>`:''}`}
 
 function famFilter(){const v=LS('pp-ff')||'kids';return v==='kids'||v==='adults'||v==='all'||M(v)?v:'kids'}
@@ -636,25 +654,24 @@ function familyView(){const ff=famFilter();const ord=[...S.members].sort((a,b)=>
   const shown=ord.filter(m=>ff==='all'||(ff==='kids'&&m.role==='child')||(ff==='adults'&&m.role==='parent')||ff===m.id);
   const opt=(v,l)=>`<button class="chip" style="min-height:40px;padding:6px 14px;border:0;cursor:pointer;${ff===v?'background:var(--ink);color:var(--bg)':''}" data-a="ff" data-v="${esc(v)}">${l}</button>`;
   return `<div class="chips" style="margin-top:14px">${opt('kids','Lapset')}${opt('adults','Aikuiset')}${opt('all','Kaikki')}${ord.map(m=>opt(m.id,esc(m.emoji)+' '+esc(m.name))).join('')}</div>`+dayNav()+(shown.length?'':'<div class="empty" style="margin-top:14px">Ei näytettäviä perheenjäseniä.</div>')+shown.map(m=>{const d=dayTasks(m.id,ui.date),{now:w,later}=splitPeriod(m.id,ui.date);
-  return `<div class="sec" style="margin-top:22px">${av(m)}<h2 style="margin:0">${esc(m.name)} <span class="meta" style="font-family:Nunito;font-size:15px">${num(balance(m.id))} p</span></h2><button class="btn sm ok" data-a="adj" data-m="${esc(m.id)}" data-s="1">+ Bonus</button><button class="btn sm bad" data-a="adj" data-m="${esc(m.id)}" data-s="-1">− Miinus</button></div>
+  return `<div class="sec" style="margin-top:22px">${av(m)}<h2 style="margin:0">${esc(m.name)} <span class="meta" style="font-family:Nunito;font-size:15px">${m.role==='child'?eur(wallet(m.id)):num(earned(m.id))+' p'}</span></h2><button class="btn sm ok" data-a="adj" data-m="${esc(m.id)}" data-s="1">+ Bonus</button><button class="btn sm bad" data-a="adj" data-m="${esc(m.id)}" data-s="-1">− Miinus</button></div>
   <div class="list" style="margin-top:8px">${[...d,...w].map(o=>taskRow(o,m,true)).join('')||'<div class="empty">Ei tehtäviä tänään.</div>'}</div>${laterBox(later,m,true)}`}).join('')}
 
 function moneyView(){const ws=weekOf(ui.date);
   return `<div class="daynav"><button class="round" data-a="day" data-d="-7" aria-label="Edellinen viikko">‹</button><h2>Viikko ${dm(ws)}–${dm(addDays(ws,6))}</h2><button class="round" data-a="day" data-d="7" aria-label="Seuraava viikko">›</button></div>
   ${sizing()}
-  <p class="meta">1 piste = ${S.settings.cents} snt. Viikkoraha maksetaan pisteistä: maksettu summa vähennetään saldosta. Säästetyt pisteet jäävät kasvamaan kohti palkintoja.</p>
-  ${S.members.filter(m=>m.role==='child').map(m=>{const w=weekNet(m.id,ws),b=balance(m.id);
+  <p class="meta">Pisteet muuttuvat rahaksi lapsen oman pisteen arvon mukaan, kun tehtävä hyväksytään. Viikkoraha maksetaan käyttövaroista; säästöpossujen raha jää kasvamaan.</p>
+  ${S.members.filter(m=>m.role==='child').map(m=>{const w=weekNet(m.id,ws);
    return `<div class="card" style="margin-top:12px"><div class="sec">${av(m)}<h3 style="flex:1">${esc(m.name)}</h3><button class="btn" data-a="payout" data-m="${esc(m.id)}" data-w="${ws}">Maksa viikkoraha</button></div>
-   <div class="kv"><div><b class="plus">+${num(w.plus)}</b><span>ansaittu</span></div><div><b class="minus">−${num(w.minus)}</b><span>miinukset</span></div><div><b>${eur(Math.max(0,w.net))}</b><span>viikon tienesti</span></div><div><b>${w.paid?eur(w.paid):'–'}</b><span>maksettu</span></div><div><b>${eur(wallet(m.id))}</b><span>käyttövarat${saved(m.id)?` · säästössä ${eur(saved(m.id))}`:''}</span></div></div></div>`}).join('')||'<div class="empty">Lisää lapsi Asetuksista.</div>'}`}
+   <div class="kv"><div><b class="plus">+${num(w.plus)}</b><span>ansaittu</span></div><div><b class="minus">−${num(w.minus)}</b><span>miinukset</span></div><div><b>${eur(Math.max(0,w.netC))}</b><span>viikon tienesti</span></div><div><b>${w.paid?eur(w.paid):'–'}</b><span>maksettu</span></div><div><b>${eur(wallet(m.id))}</b><span>käyttövarat${saved(m.id)?` · säästössä ${eur(saved(m.id))}`:''}</span></div></div></div>`}).join('')||'<div class="empty">Lisää lapsi Asetuksista.</div>'}`}
 
 function sizing(){const ks=kids();if(!ks.length)return'';
-  return `<div class="card" style="margin-top:12px"><h3>Viikkoraha lapsittain</h3><p class="meta" style="margin:4px 0 8px">Paljonko rahaa kertyy täydestä viikosta, eli jos kaikki aikataulutetut tehtävät tehdään. Lisätehtävät tulevat tämän päälle.</p>
-  <form data-f="sizing">${ks.map(m=>{const mx=weekMax(m.id);const tgt=m.weekly??(mx?Math.round(mx*S.settings.cents/100*2)/2:'');return `<div class="two" style="grid-template-columns:minmax(0,1fr) 120px;align-items:end;border-bottom:1px solid var(--line);padding:6px 0"><div><b>${esc(m.emoji)} ${esc(m.name)}</b><div class="meta">Nyt ${num(mx)} p = ${eur(mx)}${m.weekly!=null&&Math.abs(mx*S.settings.cents/100-m.weekly)>0.004?` <span class="chip wait">tavoite ${eur(m.weekly*100/S.settings.cents)}</span>`:''}</div></div><label class="f" style="margin:0">Tavoite €<input type="number" name="w_${esc(m.id)}" min="0" step="0.1" value="${tgt}" inputmode="decimal"></label></div>`}).join('')}
-  <label class="f" style="margin-top:12px">Pisteet tasalukuina<select name="step"><option value="10" selected>10, 20, 30…</option><option value="5">5, 10, 15…</option><option value="1">mikä tahansa</option></select></label>
-  <button class="btn">Jaa pisteet tehtäville</button>
-  <p class="hint">Sovellus muuttaa lasten tehtävien ja lisätehtävien pisteet (myös miinukset) niin, että jokaisen täysi viikko vastaa hänen summaansa. Yhteisille tehtäville tulee tarvittaessa lapsikohtaiset pisteet. Tehtävien keskinäiset suhteet säilyvät suunnilleen, ja saldojen ja palkintojen euroarvo pysyy ennallaan.</p></form></div>`}
+  return `<div class="card" style="margin-top:12px"><h3>Viikkoraha lapsittain</h3><p class="meta" style="margin:4px 0 8px">Tehtävät antavat kaikille saman verran pisteitä. Jokaisen lapsen pisteen arvo lasketaan hänen viikkorahastaan: täysi viikko (kaikki aikataulutetut tehtävät) tuottaa juuri tämän summan. Lisätehtävät tulevat päälle.</p>
+  <form data-f="sizing">${ks.map(m=>{const mx=weekMax(m.id),r=rateOf(m.id);return `<div class="two" style="grid-template-columns:minmax(0,1fr) 120px;align-items:end;border-bottom:1px solid var(--line);padding:6px 0"><div><b>${esc(m.emoji)} ${esc(m.name)}</b><div class="meta">Täysi viikko ${num(mx)} p × ${r.toLocaleString('fi-FI',{maximumFractionDigits:2})} snt = <b>${eur(mx*r)}</b></div></div><label class="f" style="margin:0">Viikkoraha €<input type="number" name="w_${esc(m.id)}" min="0" step="0.5" value="${m.weekly??(mx?Math.round(mx*r/50)/2:'')}" inputmode="decimal"></label></div>`}).join('')}
+  <button class="btn" style="margin-top:12px">Tallenna viikkorahat</button>
+  <p class="hint">Jos lisäät tai poistat tehtäviä, pisteen arvo mukautuu niin, että viikkoraha pysyy samana. Jo ansaitut rahat eivät muutu.</p></form></div>`}
 function tasksAdmin(){const g=[['Kotityöt (lapset)',t=>t.kind==='chore'&&t.who.some(id=>M(id)?.role==='child')],['Aikuisten tehtävät',t=>t.kind==='chore'&&!t.who.some(id=>M(id)?.role==='child')],['Lisätehtävät',t=>t.kind==='extra']];
-  return `<div class="sec"><h2>Tehtävät</h2><button class="btn" data-a="editTask">+ Uusi tehtävä</button></div>`+g.map(([n,f])=>{const l=S.tasks.filter(f);return `<h2 style="font-size:18px">${n}</h2><div class="list">${l.map(tk=>`<div class="row" ${tk.active===false?'style="opacity:.5"':''}><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${schedText(tk)}${tk.remindAt?` · 🔔 ${fmtT(tk.remindAt)}`:''} · ${esc(ptsText(tk))}${perWeek(tk)&&tk.who.some(id=>M(id)?.role==='child')?` · ≈ ${tk.pts?tk.who.map(M).filter(m=>m&&m.role==='child').map(m=>esc(m.name)+' '+eur(ptsFor(tk,m.id)*perWeek(tk))).join(', '):eur(tk.points*perWeek(tk))}/vko`:''}${tk.review?'':' · ei tarkastusta'}</div><div class="chips">${tk.who.map(id=>M(id)).filter(Boolean).map(m=>`<span class="chip">${esc(m.emoji)} ${esc(m.name)}</span>`).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editTask" data-id="${esc(tk.id)}">Muokkaa</button></div></div>`).join('')||'<div class="empty">Ei tehtäviä.</div>'}</div>`}).join('')}
+  return `<div class="sec"><h2>Tehtävät</h2><button class="btn" data-a="editTask">+ Uusi tehtävä</button></div>`+g.map(([n,f])=>{const l=S.tasks.filter(f);return `<h2 style="font-size:18px">${n}</h2><div class="list">${l.map(tk=>`<div class="row" ${tk.active===false?'style="opacity:.5"':''}><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${schedText(tk)}${tk.remindAt?` · 🔔 ${fmtT(tk.remindAt)}`:''} · ${esc(ptsText(tk))}${perWeek(tk)&&tk.who.some(id=>M(id)?.role==='child')?` · ≈ ${tk.who.map(M).filter(m=>m&&m.role==='child').map(m=>esc(m.name)+' '+eurP(m.id,tk.points*perWeek(tk))).join(', ')}/vko`:''}${tk.review?'':' · ei tarkastusta'}</div><div class="chips">${tk.who.map(id=>M(id)).filter(Boolean).map(m=>`<span class="chip">${esc(m.emoji)} ${esc(m.name)}</span>`).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editTask" data-id="${esc(tk.id)}">Muokkaa</button></div></div>`).join('')||'<div class="empty">Ei tehtäviä.</div>'}</div>`}).join('')}
 
 function rewardsAdmin(){const row=r=>{const md=modeOf(r);return `<div class="row"><span class="ico">${esc(r.emoji)}</span><div class="grow"><div class="ttl">${esc(r.title)}</div><div class="sub">${md==='save'?`Hinta ${eur(r.cost)}`:'Ilmainen'}${r.repeat?' · toistuva':''}${(r.reqs||[]).map(q=>{const[e,t]=reqLabel(q);return q.t==='__pts'?` · ${esc(t)} ${num(q.n)}`:` · ${num(q.n)}× ${esc(t)}`}).join('')}</div><div class="chips">${r.who.map(id=>M(id)).filter(Boolean).map(m=>{const s=rewardState(r,m.id);const pct=md==='save'?s.jar/r.cost*100:(s.reqs.length?s.reqs.reduce((a,q)=>a+Math.min(1,q.have/q.n),0)/s.reqs.length*100:100);return `<span class="chip ${s.done?'ok':''}">${esc(m.emoji)} ${md==='save'?eur(s.jar)+' · ':''}${Math.min(100,Math.round(pct))} %</span>`}).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editReward" data-id="${esc(r.id)}">Muokkaa</button></div></div>`};
   return `<div class="sec"><h2>Palkinnot</h2><button class="btn" data-a="editReward">+ Uusi</button></div>
@@ -668,11 +685,9 @@ function tickCard(){if(!cloud)return'';const has=S.tasks.some(t=>t.remindAt);con
   return `<h2>Automaattiset muistutukset</h2><div class="card"><p class="meta" style="margin-top:0">Tila: ${state}</p>${st&&st.qstash&&!st.scheduled&&has?'<button class="btn sm" data-a="tickNow">Käynnistä ajastus</button>':''}
   ${st&&!st.qstash?`<details class="more"><summary>Näin otat käyttöön</summary><ol style="margin:0;padding-left:20px;display:grid;gap:6px"><li>Vercel → projekti <b>pistepossu</b> → <b>Storage</b> (tai Integrations) → <b>Upstash</b> → valitse <b>QStash</b> → Connect.</li><li>Varmista, että ympäristömuuttuja <code>QSTASH_TOKEN</code> tuli projektiin (Settings → Environment Variables).</li><li>Tee <b>Redeploy</b>.</li><li>Tallenna jokin tehtävä, jolla on muistutusaika. Ajastus luodaan automaattisesti.</li></ol><p class="hint">QStashin ilmaistaso riittää: tarkistus vie noin 290 viestiä päivässä.</p></details>`:''}</div>`}
 function settingsView(){return freshCard()+notifCard(me())+tickCard()+`<div class="sec"><h2>Perhe</h2><button class="btn" data-a="editMember">+ Lisää jäsen</button></div>
-  <div class="list">${S.members.map(m=>`<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(m.name)}</div><div class="sub">${m.role==='parent'?'Aikuinen':'Lapsi'} · ${num(balance(m.id))} pistettä</div></div><button class="btn sm ghost" data-a="editMember" data-id="${esc(m.id)}">Muokkaa</button></div>`).join('')}</div>
+  <div class="list">${S.members.map(m=>`<div class="row">${av(m)}<div class="grow"><div class="ttl">${esc(m.name)}</div><div class="sub">${m.role==='parent'?'Aikuinen':'Lapsi · '+eur(wallet(m.id))} · ${num(earned(m.id))} p ansaittu</div></div><button class="btn sm ghost" data-a="editMember" data-id="${esc(m.id)}">Muokkaa</button></div>`).join('')}</div>
   <h2>Asetukset</h2><form class="card" data-f="settings">
   <label class="f">Perheen nimi<input type="text" name="family" value="${esc(S.settings.family)}"></label>
-  <label class="f">Pisteen arvo senteissä<input type="number" name="cents" min="0" step="0.5" value="${S.settings.cents}"></label>
-  <p class="hint">Esim. 5 snt: 200 pisteen viikko = ${(200*S.settings.cents/100).toLocaleString('fi-FI',{style:'currency',currency:'EUR'})}.</p>
   <label class="f">Aikuisten yhteinen PIN-koodi (tyhjä = ei koodia)<input type="password" inputmode="numeric" name="pin" value="${esc(S.settings.pin)}" autocomplete="off"></label>
   <p class="hint">Estää lapsia avaamasta aikuisten näkymää ja avaa tarvittaessa myös lasten profiilit. Lapsille voi asettaa omat koodit kohdasta Perhe → Muokkaa.</p>
   <button class="btn" type="submit">Tallenna</button></form>
@@ -777,25 +792,26 @@ const A={
   if(was==='missed'&&amt)notify([i.m],'Miinus peruttu 👍',`${tk.emoji} ${tk.title}: ${-amt} pistettä palautettu`,'miss-'+i.m);
   else if(was==='approved'&&amt)notify([i.m],'Hyväksyntä peruttu',`${tk.emoji} ${tk.title}`,'ok-'+i.m)},
  sendback(d){modal(`<h3>Palauta korjattavaksi</h3><form data-f="sendback" data-k="${esc(d.k)}"><label class="f">Mitä pitää vielä tehdä?<input type="text" name="note" placeholder="Esim. vaatteet vielä lattialla"></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Palauta</button></div></form>`)},
- adj(d){const m=M(d.m),p=d.s==='1';modal(`<h3>${p?'Bonuspisteet':'Miinuspisteet'}: ${esc(m.name)}</h3><form data-f="adj" data-m="${esc(m.id)}" data-s="${d.s}"><label class="f">Pisteitä<input type="number" name="amt" min="1" value="${p?20:10}" required></label><label class="f">Syy<input type="text" name="why" placeholder="${p?'Esim. auttoi pyytämättä':'Esim. sotkut jäivät siivoamatta'}" required></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ${p?'ok':'bad'}">${p?'Anna bonus':'Vähennä'}</button></div></form>`)},
+ adj(d){const m=M(d.m),p=d.s==='1';modal(`<h3>${p?'Bonuspisteet':'Miinuspisteet'}: ${esc(m.name)}</h3><form data-f="adj" data-m="${esc(m.id)}" data-s="${d.s}"><label class="f">Pisteitä<input type="number" name="amt" min="1" value="${p?20:10}" required></label>${m.role==='child'?`<p class="hint" id="adjE">= ${eurP(m.id,p?20:10)} (${esc(m.name)}: 1 p = ${rateOf(m.id).toLocaleString('fi-FI',{maximumFractionDigits:2})} snt)</p>`:''}<label class="f">Syy<input type="text" name="why" placeholder="${p?'Esim. auttoi pyytämättä':'Esim. sotkut jäivät siivoamatta'}" required></label><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ${p?'ok':'bad'}">${p?'Anna bonus':'Vähennä'}</button></div></form>`,el=>{const i=el.querySelector('[name=amt]'),o=el.querySelector('#adjE');if(o)i.oninput=()=>{o.textContent=`= ${eurP(m.id,+i.value||0)} (${m.name}: 1 p = ${rateOf(m.id).toLocaleString('fi-FI',{maximumFractionDigits:2})} snt)`}})},
  redeem(d){const r0=S.rewards.find(r=>r.id===d.r),st=rewardState(r0,ui.who);if(!st.ok){toast('Ehdot eivät vielä täyty');return false}if(st.mode==='save'){const need=Math.max(0,r0.cost-st.jar);if(need){jarsOf(ui.who)[r0.id]=st.jar+need}}S.redeem.push({id:uid(),r:d.r,m:ui.who,status:'requested',ts:Date.now()});toast('Pyyntö lähetetty aikuiselle!');sfx('pop');const r=S.rewards.find(r=>r.id===d.r);notify(parentIds(),`${me().name} haluaa palkinnon`,`${r.emoji} ${r.title}`,'redeem')},
- rok(d){const x=S.redeem.find(x=>x.id===d.id),r=S.rewards.find(r=>r.id===x.r);x.status='approved';x.ts=Date.now();if(modeOf(r)==='save'){const j=jarsOf(x.m);addL(x.m,-r.cost,'reward','Palkinto: '+r.title);j[r.id]=Math.max(0,(j[r.id]||0)-r.cost);if(!j[r.id])delete j[r.id]}else addL(x.m,0,'reward','');confetti();toast('Palkinto myönnetty!');notify([x.m],'Palkinto myönnetty! 🎁',`${r.emoji} ${r.title}`,'reward')},
+ rok(d){const x=S.redeem.find(x=>x.id===d.id),r=S.rewards.find(r=>r.id===x.r);x.status='approved';x.ts=Date.now();if(modeOf(r)==='save'){const j=jarsOf(x.m);addL(x.m,0,'reward','Palkinto: '+r.title,undefined,-r.cost);j[r.id]=Math.max(0,(j[r.id]||0)-r.cost);if(!j[r.id])delete j[r.id]}else addL(x.m,0,'reward','');confetti();toast('Palkinto myönnetty!');notify([x.m],'Palkinto myönnetty! 🎁',`${r.emoji} ${r.title}`,'reward')},
  rno(d){const x=S.redeem.find(x=>x.id===d.id),r=S.rewards.find(r=>r.id===x.r);x.status='rejected';toast('Pyyntö hylätty, säästöt jäävät possuun');if(r)notify([x.m],'Palkintopyyntö hylätty',`${r.emoji} ${r.title} – säästöt ovat tallessa`,'reward')},
- saveTo(d){const r=S.rewards.find(r=>r.id===d.r),s=rewardState(r,ui.who),need=Math.max(0,r.cost-s.jar),mx=Math.min(s.w,need);const c=S.settings.cents/100;
-  const chips=[1,2,5,10,20].map(e=>Math.round(e/c)).filter(p=>p<mx);
-  modal(`<h3>Säästä: ${esc(r.title)}</h3><form data-f="saveTo" data-r="${esc(r.id)}"><p class="meta">Käyttövaroja ${eur(s.w)} · possussa ${eur(s.jar)} / ${eur(r.cost)}</p><label class="f">Siirrettävä summa €<input type="number" name="amt" min="0.01" step="0.01" inputmode="decimal" value="${+(mx*c).toFixed(2)}" max="${+(mx*c).toFixed(2)}" required></label><div class="checks">${chips.map(p=>`<button type="button" class="btn sm ghost" data-a="amt" data-v="${+(p*c).toFixed(2)}">${eur(p)}</button>`).join('')}<button type="button" class="btn sm ghost" data-a="amt" data-v="${+(mx*c).toFixed(2)}">Kaikki ${eur(mx)}</button></div><p class="hint">Säästöpossusta ei voi ottaa rahaa takaisin ilman aikuista.</p><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ok">Siirrä säästöön</button></div></form>`)},
+ saveTo(d){const r=S.rewards.find(r=>r.id===d.r),s=rewardState(r,ui.who),need=Math.max(0,r.cost-s.jar),mx=Math.min(s.w,need);
+  const chips=[100,200,500,1000,2000].filter(p=>p<mx);
+  modal(`<h3>Säästä: ${esc(r.title)}</h3><form data-f="saveTo" data-r="${esc(r.id)}"><p class="meta">Käyttövaroja ${eur(s.w)} · possussa ${eur(s.jar)} / ${eur(r.cost)}</p><label class="f">Siirrettävä summa €<input type="number" name="amt" min="0.01" step="0.01" inputmode="decimal" value="${(mx/100).toFixed(2)}" max="${(mx/100).toFixed(2)}" required></label><div class="checks">${chips.map(p=>`<button type="button" class="btn sm ghost" data-a="amt" data-v="${(p/100).toFixed(2)}">${eur(p)}</button>`).join('')}<button type="button" class="btn sm ghost" data-a="amt" data-v="${(mx/100).toFixed(2)}">Kaikki ${eur(mx)}</button></div><p class="hint">Säästöpossusta ei voi ottaa rahaa takaisin ilman aikuista.</p><div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ok">Siirrä säästöön</button></div></form>`)},
  amt(d){$('#modal [name=amt]').value=d.v;return false},
  unsave(d){const j=jarsOf(d.m),r=S.rewards.find(r=>r.id===d.r),v=j[d.r]||0;delete j[d.r];close();toast(`${eur(v)} palautettu käyttövaroihin`);notify([d.m],'Säästöt palautettu käyttövaroihin',`${r?r.title:''}: ${eur(v)}`,'jar')},
- payout(d){const m=M(d.m),w=weekNet(m.id,d.w),b=wallet(m.id),def=Math.max(0,Math.min(w.net-w.paid,b));
-  modal(`<h3>Viikkoraha: ${esc(m.name)}</h3><form data-f="payout" data-m="${esc(m.id)}" data-w="${esc(d.w)}"><p class="meta">Viikon tienesti ${eur(w.net)}, käyttövaroja ${eur(b)}${saved(m.id)?` (lisäksi säästössä ${eur(saved(m.id))}, ei nostettavissa)`:''}. Lapsi voi myös siirtää osan säästöön.</p>
-  <label class="f">Pisteitä rahaksi<input type="number" name="pts" min="0" max="${Math.max(0,b)}" value="${Math.round(def)}" required></label><p class="eur disp" style="font-size:28px" id="po">${eur(Math.round(def))}</p>
-  <div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ok">Maksettu</button></div></form>`,el=>{el.querySelector('[name=pts]').oninput=e=>{el.querySelector('#po').textContent=eur(+e.target.value||0)}})},
+ payout(d){const m=M(d.m),w=weekNet(m.id,d.w),b=wallet(m.id),def=Math.max(0,Math.min(w.netC-w.paid,b));
+  modal(`<h3>Viikkoraha: ${esc(m.name)}</h3><form data-f="payout" data-m="${esc(m.id)}" data-w="${esc(d.w)}"><p class="meta">Viikon tienesti ${eur(w.netC)}${w.paid?`, siitä jo maksettu ${eur(w.paid)}`:''}. Käyttövaroja ${eur(b)}${saved(m.id)?` (lisäksi säästössä ${eur(saved(m.id))}, ei nostettavissa)`:''}. Lapsi voi myös siirtää osan säästöön.</p>
+  <label class="f">Maksettava summa €<input type="number" name="eur" min="0" step="0.01" inputmode="decimal" max="${(Math.max(0,b)/100).toFixed(2)}" value="${(Math.round(def)/100).toFixed(2)}" required></label>
+  <div class="checks"><button type="button" class="btn sm ghost" data-a="amtP" data-v="${(Math.round(def)/100).toFixed(2)}">Viikon tienesti ${eur(Math.round(def))}</button><button type="button" class="btn sm ghost" data-a="amtP" data-v="${(Math.max(0,b)/100).toFixed(2)}">Kaikki käyttövarat ${eur(Math.max(0,b))}</button></div>
+  <div class="mfoot"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn ok">Maksettu</button></div></form>`)},
+ amtP(d){$('#modal [name=eur]').value=d.v;return false},
  editTask(d){const tk=T(d.id)||{title:'',emoji:'⭐',points:10,penalty:5,kind:'chore',st:'daily',days:[],who:kids().map(k=>k.id),review:true,every:30,start:today(),date:today(),limit:1};
   modal(`<h3>${d.id?'Muokkaa tehtävää':'Uusi tehtävä'}</h3><form data-f="task" data-id="${esc(d.id||'')}" data-st="${tk.st}" data-k="${tk.kind}">
   <div class="two" style="grid-template-columns:80px 1fr"><label class="f">Kuvake<input type="text" name="emoji" value="${esc(tk.emoji)}" maxlength="4"></label><label class="f">Nimi<input type="text" name="title" value="${esc(tk.title)}" required></label></div>
   <label class="f">Tyyppi<select name="kind"><option value="chore" ${tk.kind==='chore'?'selected':''}>Aikataulutettu tehtävä</option><option value="extra" ${tk.kind==='extra'?'selected':''}>Lisätehtävä (vapaaehtoinen)</option></select></label>
   <div class="two"><label class="f">Pisteet<input type="number" name="points" min="0" value="${tk.points}"></label><label class="f o-sched">Miinus jos jää tekemättä<input type="number" name="penalty" min="0" value="${tk.penalty||0}"></label><label class="f opt o-extra">Max kertaa / viikko (0 = rajaton)<input type="number" name="limit" min="0" value="${tk.limit||0}"></label></div>
-  ${kids().length>1?`<div class="f"><span>Lapsikohtaiset pisteet <span class="meta">(tyhjä = sama kuin yllä)</span></span><div class="two">${kids().map(k=>`<label class="f" style="margin:0">${esc(k.emoji)} ${esc(k.name)}<input type="number" min="0" name="pk_${esc(k.id)}" value="${tk.pts?.[k.id]!=null&&tk.pts[k.id]!==tk.points?tk.pts[k.id]:''}" placeholder="${tk.points}"></label>`).join('')}</div></div>`:''}
   <label class="f o-sched">Automaattinen muistutus klo (valinnainen)<input type="time" name="remindAt" value="${esc(tk.remindAt||'')}"></label>
   <p class="hint o-sched" style="margin-top:-4px">Jos tehtävä on silloin vielä tekemättä, tekijä saa ilmoituksen. Viikkotehtävästä muistutetaan sunnuntaina, harvemmin tehtävästä määräpäivänä.${tickSt&&!tickSt.qstash?' <b>Vaatii QStash-palvelun, katso Asetukset.</b>':''}</p>
   <label class="f o-sched">Milloin<select name="st">${[['daily','Joka päivä'],['days','Tiettyinä viikonpäivinä'],['weekly','Kerran viikossa (milloin vain)'],['every','Harvemmin, N päivän välein'],['once','Kerran, tiettynä päivänä']].map(([v,l])=>`<option value="${v}" ${tk.st===v?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -812,7 +828,7 @@ const A={
   const jars=d.id?r.who.map(M).filter(Boolean).filter(m=>(jarsOf(m.id)[r.id]||0)>0):[];
   modal(`<h3>${d.id?'Muokkaa palkintoa':'Uusi palkinto'}</h3><form data-f="reward" data-id="${esc(d.id||'')}">
   <div class="two" style="grid-template-columns:80px 1fr"><label class="f">Kuvake<input type="text" name="emoji" value="${esc(r.emoji)}" maxlength="4"></label><label class="f">Palkinto<input type="text" name="title" value="${esc(r.title)}" required></label></div>
-  <label class="f">Hinta €<input type="number" name="costEur" min="0" step="0.01" inputmode="decimal" value="${+((r.cost||0)*S.settings.cents/100).toFixed(2)}"></label><p class="hint">Lapsi säästää hinnan säästöpossuun. 0 € = ilmainen palkinto, joka avautuu pelkillä ehdoilla.</p>
+  <label class="f">Hinta €<input type="number" name="costEur" min="0" step="0.01" inputmode="decimal" value="${+((r.cost||0)/100).toFixed(2)}"></label><p class="hint">Lapsi säästää hinnan säästöpossuun. 0 € = ilmainen palkinto, joka avautuu pelkillä ehdoilla.</p>
   <div class="f">Kenelle<div class="checks">${S.members.map(m=>`<label><input type="checkbox" name="who" value="${esc(m.id)}" ${r.who.includes(m.id)?'checked':''}>${esc(m.emoji)} ${esc(m.name)}</label>`).join('')}</div></div>
   <div class="f"><span>Ehdot <span class="meta">(kaikkien pitää täyttyä)</span></span><div id="rqs">${(r.reqs.length?r.reqs:[null]).map(rq).join('')}</div><button type="button" class="btn sm ghost" data-a="rqAdd" style="justify-self:start">+ Lisää ehto</button></div><p class="hint">Esim. "Siivoa oma huone 40 kertaa" tai "Ansaittuja pisteitä 2 000". Ne lasketaan palkinnon luomisesta, toistuvassa palkinnossa edellisestä lunastuksesta.</p>
   <div class="checks"><label><input type="checkbox" name="repeat" ${r.repeat?'checked':''}>Voi lunastaa useasti</label></div>
@@ -828,7 +844,7 @@ const A={
   ${d.id?`<div class="f">Profiilikuva<div style="display:flex;gap:10px;align-items:center">${av(m,56)}<label class="btn sm ghost" style="display:inline-grid;place-items:center">Vaihda kuva<input type="file" accept="image/*" data-pid="${esc(d.id)}" style="display:none"></label>${okPhoto(m.photo)?`<button type="button" class="btn sm ghost" data-a="photoDelM" data-id="${esc(d.id)}">Poista</button>`:''}</div></div>`:''}
   <label class="f">Oma PIN-koodi (valinnainen, 4–8 numeroa)<input type="password" inputmode="numeric" name="mpin" value="${esc(m.pin||'')}" autocomplete="off"></label><p class="hint">${m.role==='parent'?'Jos tyhjä, käytetään aikuisten yhteistä PIN-koodia.':'Estää sisaruksia avaamasta tätä profiilia. Aikuisen PIN-koodi avaa aina.'}</p>
   <div class="f">Väri<div class="checks">${COLORS.map(c=>`<label class="swatch" style="background:none;padding:0"><input type="radio" name="color" value="${c}" ${m.color===c?'checked':''}><span style="background:${c}"></span></label>`).join('')}</div></div>
-  ${d.id?`<div class="card" style="margin-top:14px;background:var(--soft);border:0"><b>Pisteet: ${num(balance(d.id))}</b><p class="hint" style="margin:4px 0 8px">Nollaus poistaa tämän henkilön pisteet, tehtävähistorian ja palkintolunastukset. Tehtävät ja palkinnot säilyvät.</p><button type="button" class="btn sm bad" data-a="resetPts" data-id="${esc(d.id)}" data-step="0">Nollaa pisteet ja historia</button></div>`:''}
+  ${d.id?`<div class="card" style="margin-top:14px;background:var(--soft);border:0"><b>${m.role==='child'?`Käyttövarat ${eur(wallet(d.id))} · `:''}${num(earned(d.id))} p ansaittu</b><p class="hint" style="margin:4px 0 8px">Nollaus poistaa tämän henkilön pisteet, tehtävähistorian ja palkintolunastukset. Tehtävät ja palkinnot säilyvät.</p><button type="button" class="btn sm bad" data-a="resetPts" data-id="${esc(d.id)}" data-step="0">Nollaa pisteet ja historia</button></div>`:''}
   <div class="mfoot">${d.id?`<button type="button" class="btn bad" data-a="del" data-what="members" data-id="${esc(d.id)}" data-step="0">Poista</button>`:'<span></span>'}<span class="btns"><button type="button" class="btn ghost" data-a="close">Peruuta</button><button class="btn">Tallenna</button></span></div></form>`)},
  del(d,b){if(b.dataset.step==='0'){b.dataset.step='1';b.textContent='Varmasti?';return false}S[d.what]=S[d.what].filter(x=>x.id!==d.id);if(d.what==='rewards'&&S.jars)for(const j of Object.values(S.jars))delete j[d.id];if(d.what==='members'&&S.jars)delete S.jars[d.id];if(d.what==='members'&&ui.who===d.id)ui.who=null;close();toast('Poistettu')},
  export(){const j=JSON.stringify(S);modal(`<h3>Varmuuskopio</h3><p class="meta">Kopioi teksti talteen, esim. muistiinpanoihin. Sen voi palauttaa toisella laitteella.</p><textarea readonly id="ex">${esc(j)}</textarea><div class="mfoot"><button class="btn ghost" data-a="close">Sulje</button><button class="btn" data-a="copy">Kopioi</button></div>`)},
@@ -863,7 +879,7 @@ const A={
   <label class="btn" style="display:inline-grid;place-items:center">Valitse kuva<input type="file" accept="image/*" id="pf" style="display:none"></label>
   ${okPhoto(m.photo)?'<button type="button" class="btn ghost" data-a="photoDel">Poista kuva</button>':''}<p class="hint">Kuva rajataan neliöksi ja pienennetään. Se näkyy koko perheelle.</p></div><div class="mfoot"><span></span><button type="button" class="btn ghost" data-a="close">Sulje</button></div>`,
   el=>{el.querySelector('#pf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const url=await squareImage(f,256);m.photo=url;delete m.char;save();render();close();toast('Profiilikuva vaihdettu!');sfx('pop')}catch(err){toast('Kuvaa ei voitu lukea')}}});return false},
- levels(d){const m=M(d.m),l=level(m.id),f=S.settings.cents/5;modal(`<h3>Tasot</h3><p class="meta">${esc(m.name)}: ${num(earned(m.id))} pistettä ansaittu kaikkiaan. Seuraavien tasojen nimet paljastuvat, kun pääset niille!</p>
+ levels(d){const m=M(d.m),l=level(m.id),f=1/5;modal(`<h3>Tasot</h3><p class="meta">${esc(m.name)}: ${num(earned(m.id))} pistettä ansaittu kaikkiaan. Seuraavien tasojen nimet paljastuvat, kun pääset niille!</p>
   <div class="list" style="margin-top:10px">${LEVELS.map(([t,n,ic],i)=>{const got=i<l.n,nx=i===l.n;return `<div class="row" style="${got?'':'opacity:.6'}${i+1===l.n?';border:2px solid var(--teal)':''}"><span class="ico">${got?ic:'🔒'}</span><div class="grow"><div class="ttl">Taso ${i+1} · ${got?esc(n):'???'}</div><div class="sub">${num(Math.ceil(t/f))} pistettä${nx?` · vielä ${num(l.next)}`:''}</div></div>${got?'<span class="chip ok">✓</span>':''}</div>`}).join('')}</div><div class="mfoot"><span></span><button type="button" class="btn" data-a="close">Sulje</button></div>`);return false},
  photoDelM(d){delete M(d.id).photo;close();toast('Kuva poistettu')},
  photoDel(){const m=me();delete m.photo;close();toast('Kuva poistettu')},
@@ -881,68 +897,30 @@ const A={
  leaveGo(){LSset('pp-family',null);LSset('pp-cache-'+fam,null);LSset('pp-who',null);LSset('pp-push',null);close();fam=null;S=null;base=null;rev=0;ui.who=null;ui.wiz=null;return false},
  close(d,b,e){if(e.target===b)close();return false}
 };
-function fitKids(tg,step){const ks=kids();const out=[],warn=[];
-  for(const m of ks){if(!(m.id in tg))continue;m.weekly=tg[m.id];const goal=Math.round(tg[m.id]*100/S.settings.cents);
-   const ts=S.tasks.filter(tk=>tk.who.includes(m.id)&&(tk.kind==='extra'||tk.kind==='chore'));const sched=ts.filter(tk=>perWeek(tk)>0);
-   const now=weekMax(m.id);if(!now){warn.push(`${m.name}: ei aikataulutettuja tehtäviä`);continue}
-   const k=goal/now,ideal=new Map(ts.map(tk=>[tk,ptsFor(tk,m.id)*k])),ratio=new Map(ts.map(tk=>[tk,ptsFor(tk,m.id)?penFor(tk,m.id)/ptsFor(tk,m.id):0]));
-   const v=new Map(ts.map(tk=>[tk,Math.max(step,Math.round(ideal.get(tk)/step)*step)]));
-   const tot=()=>sched.reduce((a,tk)=>a+v.get(tk)*perWeek(tk),0);
-   const grps=[];for(const tk of sched){const g=grps.find(g=>Math.abs(ideal.get(g[0])-ideal.get(tk))<1e-6&&perWeek(g[0])===perWeek(tk));g?g.push(tk):grps.push([tk])}
-   const multi=grps.filter(g=>g.length>1);
-   const cost=()=>Math.abs(tot()-goal)*1000+sched.reduce((a,tk)=>a+Math.abs(v.get(tk)-ideal.get(tk))/Math.max(step,ideal.get(tk)),0)+multi.reduce((a,g)=>a+(Math.max(...g.map(t=>v.get(t)))-Math.min(...g.map(t=>v.get(t))))/step*3,0);
-   const run=(units,start)=>{if(start)for(const[t,x]of start)v.set(t,x);
-     const mvOk=(u,d)=>u.every(t=>v.get(t)+d>=step),ap=(u,d)=>u.forEach(t=>v.set(t,v.get(t)+d));
-     const local=()=>{for(let it=0;it<400;it++){let best=cost(),mv=null;
-       for(const u of units)for(const d of[step,-step]){if(!mvOk(u,d))continue;ap(u,d);const c=cost();ap(u,-d);if(c<best-1e-9){best=c;mv=[[u,d]]}}
-       if(!mv)for(let x=0;x<units.length;x++)for(let y=x+1;y<units.length;y++)for(const dx of[step,-step,2*step,-2*step])for(const dy of[step,-step,2*step,-2*step]){const A=units[x],B=units[y];if(!mvOk(A,dx)||!mvOk(B,dy))continue;ap(A,dx);ap(B,dy);const c=cost();ap(A,-dx);ap(B,-dy);if(c<best-1e-9){best=c;mv=[[A,dx],[B,dy]]}}
-       if(!mv)return;for(const[u,d]of mv)ap(u,d)}};
-     local();let bestV=new Map(v),bestC=cost();
-     for(let r=0;r<150&&Math.abs(tot()-goal)>0.5;r++){for(const[t,x]of bestV)v.set(t,x);
-       for(let q=0;q<1+(r%4);q++){const u=units[Math.floor(Math.random()*units.length)],d=step*(Math.floor(Math.random()*5)-2);if(mvOk(u,d))ap(u,d)}
-       local();const c=cost();if(c<bestC-1e-9){bestC=c;bestV=new Map(v)}}
-     for(const[t,x]of bestV)v.set(t,x);return bestV};
-   // vaihe 1: samanpainoiset tehtävät liikkuvat yhdessä; vaihe 2: erotetaan vain jos tasasummaa ei muuten löydy
-   let bestV=run(grps);if(Math.abs(tot()-goal)>0.5){const keep=new Map(bestV);const b2=run(sched.map(t=>[t]),keep);bestV=Math.abs(tot()-goal)<=0.5?b2:keep;for(const[t,x]of bestV)v.set(t,x)}
-   for(const[t,x]of bestV){t.pts={...(t.pts||{}),[m.id]:x};t.pen={...(t.pen||{}),[m.id]:ratio.get(t)?Math.max(step,Math.round(ratio.get(t)*x/step)*step):0}}
-   out.push(`${esc(m.name)}: ${eur(weekMax(m.id))}`);if(Math.abs(weekMax(m.id)-goal)>0.5)warn.push(`${m.name}: tasan ${eur(goal)} ei löytynyt näillä tehtävillä ja pyöristyksellä`)}
-  // siivoa: jos kaikilla lapsilla sama arvo eikä aikuisia, yhdistä
-  for(const tk of S.tasks){if(!tk.pts)continue;const ch=tk.who.filter(id=>M(id)?.role==='child'),hasP=tk.who.some(id=>M(id)?.role==='parent');
-   for(const id of Object.keys(tk.pts))if(!ch.includes(id)){delete tk.pts[id];if(tk.pen)delete tk.pen[id]}
-   const vals=[...new Set(ch.map(id=>ptsFor(tk,id)))],pens=[...new Set(ch.map(id=>penFor(tk,id)))];
-   if(!hasP&&ch.length&&ch.every(id=>tk.pts[id]!=null)){tk.points=Math.max(...ch.map(id=>tk.pts[id]));tk.penalty=Math.max(...ch.map(id=>penFor(tk,id)))}
-   if(vals.length===1&&pens.length===1&&!hasP){tk.points=vals[0];tk.penalty=pens[0];delete tk.pts;delete tk.pen}
-   else for(const id of ch)if(tk.pts[id]===tk.points&&penFor(tk,id)===tk.penalty){delete tk.pts[id];if(tk.pen)delete tk.pen[id]}
-   if(tk.pts&&!Object.keys(tk.pts).length){delete tk.pts;delete tk.pen}}
-
-  return{out,warn}}
 const F={
  pin(f){const m=M(f.dataset.m);if(pinOk(m,f.elements.pin.value.trim())){ui.who=m.id;LSset('pp-who',f.elements.remember.checked?m.id:null);ui.tab='';ui.date=today();close()}else{f.elements.pin.value='';toast('Väärä PIN-koodi');return false}},
  mypin(f){const m=me(),cur=f.elements.cur?.value.trim(),nw=f.elements.nw.value.trim();if(m.pin&&!pinOk(m,cur)){toast('Nykyinen PIN-koodi on väärä');return false}if(nw&&!/^\d{4,8}$/.test(nw)){toast('PIN-koodissa pitää olla 4–8 numeroa');return false}m.pin=nw||undefined;close();toast(nw?'PIN-koodi asetettu':'PIN-koodi poistettu')},
  sendback(f){const i=S.inst[f.dataset.k],tk=T(i.t);i.status='open';i.note=f.elements.note.value||'Tarkista vielä';close();toast('Palautettu korjattavaksi');notify([i.m],`Korjattavaa: ${tk.title}`,i.note,'back-'+i.m)},
  adj(f){const a=Math.abs(+f.elements.amt.value)*(+f.dataset.s);addL(f.dataset.m,a,a>0?'bonus':'penalty',f.elements.why.value);close();notify([f.dataset.m],a>0?`+${a} bonuspistettä! ⭐`:`${a} pistettä`,f.elements.why.value,'adj');toast(a>0?`+${a} pistettä`:`${a} pistettä`)},
- payout(f){const p=Math.max(0,Math.min(wallet(f.dataset.m),Math.round(+f.elements.pts.value)));if(p){S.ledger.push({id:uid(),m:f.dataset.m,amt:-p,kind:'payout',why:`Viikkoraha ${eur(p)}`,day:addDays(f.dataset.w,6)<today()?addDays(f.dataset.w,6):today(),ts:Date.now()})}close();toast(`Maksettu ${eur(p)}`);if(p)notify([f.dataset.m],'Viikkoraha maksettu 💰',`${eur(p)} – hyvää työtä!`,'pay')},
+ payout(f){const p=Math.max(0,Math.min(wallet(f.dataset.m),Math.round((+f.elements.eur.value||0)*100)));if(p){S.ledger.push({id:uid(),m:f.dataset.m,amt:0,c:-p,kind:'payout',why:`Viikkoraha ${eur(p)}`,day:addDays(f.dataset.w,6)<today()?addDays(f.dataset.w,6):today(),ts:Date.now()})}close();toast(`Maksettu ${eur(p)}`);if(p)notify([f.dataset.m],'Viikkoraha maksettu 💰',`${eur(p)} – hyvää työtä!`,'pay')},
  task(f){const g=n=>[...f.querySelectorAll(`[name=${n}]:checked`)].map(x=>x.value);const o={title:f.elements.title.value.trim(),emoji:f.elements.emoji.value||'⭐',points:+f.elements.points.value||0,penalty:+f.elements.penalty.value||0,kind:f.elements.kind.value,st:f.elements.st.value,days:g('days').map(Number),every:Math.max(2,+f.elements.every.value||30),remindAt:f.elements.remindAt.value||undefined,lead:f.elements.lead.value===''?undefined:Math.max(0,+f.elements.lead.value),start:f.elements.start.value||today(),date:f.elements.date.value||today(),limit:+f.elements.limit.value||0,who:g('who'),review:f.elements.review.checked};
   if(!o.who.length){toast('Valitse ainakin yksi tekijä');return false}
-  const pk={};for(const k of kids()){const v=f.elements['pk_'+k.id]?.value;if(v!==''&&v!=null&&+v!==o.points)pk[k.id]=Math.max(0,Math.round(+v))}o.pts=Object.keys(pk).length?pk:undefined;o.pen=undefined;const id=f.dataset.id;if(id)Object.assign(T(id),o);else S.tasks.push({id:uid(),created:today(),...o});close();toast('Tallennettu');if(o.remindAt)ensureTick()},
+  o.pts=undefined;o.pen=undefined;const id=f.dataset.id;if(id)Object.assign(T(id),o);else S.tasks.push({id:uid(),created:today(),...o});close();toast('Tallennettu');if(o.remindAt)ensureTick()},
  reward(f){const who=[...f.querySelectorAll('[name=who]:checked')].map(x=>x.value);const reqs=[...f.querySelectorAll('.rq-row')].map(r=>({t:r.querySelector('select').value,n:Math.max(1,+r.querySelector('input').value||1)})).filter(q=>q.t);
-  const cost=Math.max(0,Math.round((+f.elements.costEur.value||0)*100/S.settings.cents));if(!cost&&!reqs.length){toast('Ilmainen palkinto tarvitsee ainakin yhden ehdon');return false}
+  const cost=Math.max(0,Math.round((+f.elements.costEur.value||0)*100));if(!cost&&!reqs.length){toast('Ilmainen palkinto tarvitsee ainakin yhden ehdon');return false}
   const o={title:f.elements.title.value.trim(),emoji:f.elements.emoji.value||'🎁',mode:undefined,cost,who,reqs,repeat:f.elements.repeat.checked};const id=f.dataset.id;
   if(id)Object.assign(S.rewards.find(r=>r.id===id),o);else S.rewards.push({id:uid(),created:today(),...o});close();toast('Tallennettu')},
  member(f){const pv=f.elements.mpin.value.trim();if(pv&&!/^\d{4,8}$/.test(pv)){toast('PIN-koodissa pitää olla 4–8 numeroa');return false}const o={name:f.elements.name.value.trim(),emoji:f.elements.emoji.value||'🙂',role:f.elements.role.value,color:f.elements.color.value||COLORS[0],pin:pv||undefined};const id=f.dataset.id;
   if(id&&ui.who===id&&o.role!=='parent'&&!S.members.some(m=>m.id!==id&&m.role==='parent')){toast('Perheessä pitää olla ainakin yksi aikuinen');return false}
   if(id)Object.assign(M(id),o);else S.members.push({id:uid(),seen:Date.now(),...o});close();toast('Tallennettu')},
- settings(f){S.settings.family=f.elements.family.value;S.settings.cents=Math.max(0,+f.elements.cents.value||0);S.settings.pin=f.elements.pin.value.trim();toast('Asetukset tallennettu')},
+ settings(f){S.settings.family=f.elements.family.value;S.settings.pin=f.elements.pin.value.trim();toast('Asetukset tallennettu')},
  wiz(){wizRead();const err=wizValid();if(err){toast(err);return false}const w=ui.wiz;if(w.step<3){w.step++;scrollTo(0,0);render();return false}
   const me0=wizBuild();(async()=>{try{if(cloud)await createFamily(S);else save();ui.wiz=null;ui.who=me0;ui.tab='settings';ui.fresh=true;render();confetti();toast('Perhe luotu! Jaa liittymislinkki lasten laitteille.')}catch(e){S=null;render();toast('Perheen luonti epäonnistui. Yritä uudelleen.')}})();return false},
  join(f){const c=f.elements.code.value.trim().toLowerCase().replace(/.*perhe=/,'');(async()=>{try{await joinFamily(c);render();toast('Liitytty perheeseen!')}catch(e){toast('Perhettä ei löytynyt. Tarkista koodi.')}})();return false},
  importNew(f){let o;try{o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0}catch(e){toast('Varmuuskopio ei kelpaa');return false}(async()=>{try{if(cloud)await createFamily(o);else{S=o;save()}render();toast('Tiedot siirretty!')}catch(e){toast('Tallennus epäonnistui. Yritä uudelleen.')}})();return false},
  danger(f){if(f.elements.w.value.trim().toUpperCase()!==WORD){toast(`Kirjoita ${WORD}`);return false}close();DANGER[f.dataset.act](f.dataset.id)},
- sizing(f){const ks=kids();const tg={};for(const m of ks){const v=f.elements['w_'+m.id].value;if(v!=='')tg[m.id]=Math.max(0,+v)}
-  if(!Object.keys(tg).length){toast('Anna ainakin yhdelle lapselle summa');return false}
-  const conv=toCent();const step=+f.elements.step.value||1;const{out,warn}=fitKids(tg,step);
-  modal(`<h3>Pisteet jaettu</h3><p>Täysi viikko nyt: <b>${out.join(', ')}</b>.</p>${warn.length?`<p class="meta">${warn.map(esc).join('<br>')}. Kokeile pienempää pyöristystä tai lisää tehtävä.</p>`:''}${conv?`<p class="meta">Pisteen arvoksi vaihdettiin 1 snt (100 pistettä = 1 €), jotta tasaluvut toimivat. Saldot, historia ja palkintojen hinnat kerrottiin ${conv}:llä, joten niiden euroarvo ei muuttunut.</p>`:''}<p class="meta">Tarkista tehtävät Tehtävät-välilehdeltä.</p><div class="mfoot"><span></span><button class="btn" data-a="close">Selvä</button></div>`)},
- saveTo(f){const r=S.rewards.find(r=>r.id===f.dataset.r),s=rewardState(r,ui.who),need=Math.max(0,r.cost-s.jar);const p=Math.min(Math.round((+f.elements.amt.value||0)*100/S.settings.cents),s.w,need);if(p<=0){toast('Ei siirrettävää');return false}jarsOf(ui.who)[r.id]=s.jar+p;close();sfx('cash');confetti();toast(`${eur(p)} säästöön! Possussa nyt ${eur(s.jar+p)}`)},
+ sizing(f){const out=[];for(const m of kids()){const v=f.elements['w_'+m.id]?.value;if(v==null)continue;if(v===''){delete m.weekly;continue}m.weekly=Math.max(0,Math.round(+v*100)/100);const mx=weekMax(m.id);out.push(`${m.name}: ${eur(m.weekly*100)}${mx?` (1 p = ${rateOf(m.id).toLocaleString('fi-FI',{maximumFractionDigits:2})} snt)`:''}`)}toast('Tallennettu. '+out.join(', '))},
+ saveTo(f){const r=S.rewards.find(r=>r.id===f.dataset.r),s=rewardState(r,ui.who),need=Math.max(0,r.cost-s.jar);const p=Math.min(Math.round((+f.elements.amt.value||0)*100),s.w,need);if(p<=0){toast('Ei siirrettävää');return false}jarsOf(ui.who)[r.id]=s.jar+p;close();sfx('cash');confetti();toast(`${eur(p)} säästöön! Possussa nyt ${eur(s.jar+p)}`)},
  remind(f){const tk=T(f.dataset.t),i=inst(f.dataset.t,f.dataset.m,f.dataset.p);const txt=f.elements.txt.value.trim()||`Muista: ${tk.title}`;
   (i.rem=i.rem||[]).push({ts:Date.now(),by:ui.who,text:txt.slice(0,300)});close();sfx('pop');toast(`Muistutus lähetetty: ${M(f.dataset.m).name}`);notify([f.dataset.m],`🔔 Muistutus: ${tk.title}`,txt,'rem-'+tk.id)},
  import(f){try{const o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0;S=o;ui.who=null;close();toast('Varmuuskopio palautettu')}catch(e){toast('Varmuuskopio ei kelpaa');return false}}
