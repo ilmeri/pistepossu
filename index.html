@@ -292,7 +292,8 @@ const ptsFor=(tk)=>tk.points||0;
 const penFor=(tk)=>tk.penalty||0;
 function weekMax(m){return S.tasks.reduce((s,tk)=>tk.who.includes(m)?s+ptsFor(tk)*perWeek(tk):s,0)}
 const ptsText=tk=>`+${tk.points}${tk.penalty?` / −${tk.penalty}`:''}`;
-function rateOf(id){const m=M(id);if(!m)return 1;const mx=weekMax(id);if(m.weekly>0&&mx>0)return m.weekly*100/mx;return m.rate??1}
+function rateOf(id){const m=M(id);if(!m)return 1;if(m.rateMode==='fixed'&&m.rate>0)return m.rate;const mx=weekMax(id);if(m.weekly>0&&mx>0)return m.weekly*100/mx;return m.rate??1}
+const fmtR=r=>r.toLocaleString('fi-FI',{maximumFractionDigits:2});
 const eurP=(id,p)=>eur(p*rateOf(id));
 const centsOf=e=>e.c??e.amt*(S.settings.cents||1);
 const SCORE=k=>k==='task'||k==='bonus'||k==='penalty';
@@ -666,10 +667,13 @@ function moneyView(){const ws=weekOf(ui.date);
    <div class="kv"><div><b class="plus">+${num(w.plus)}</b><span>ansaittu</span></div><div><b class="minus">−${num(w.minus)}</b><span>miinukset</span></div><div><b>${eur(Math.max(0,w.netC))}</b><span>viikon tienesti</span></div><div><b>${w.paid?eur(w.paid):'–'}</b><span>maksettu</span></div><div><b>${eur(wallet(m.id))}</b><span>käyttövarat${saved(m.id)?` · säästössä ${eur(saved(m.id))}`:''}</span></div></div></div>`}).join('')||'<div class="empty">Lisää lapsi Asetuksista.</div>'}`}
 
 function sizing(){const ks=kids();if(!ks.length)return'';
-  return `<div class="card" style="margin-top:12px"><h3>Viikkoraha lapsittain</h3><p class="meta" style="margin:4px 0 8px">Tehtävät antavat kaikille saman verran pisteitä. Jokaisen lapsen pisteen arvo lasketaan hänen viikkorahastaan: täysi viikko (kaikki aikataulutetut tehtävät) tuottaa juuri tämän summan. Lisätehtävät tulevat päälle.</p>
-  <form data-f="sizing">${ks.map(m=>{const mx=weekMax(m.id),r=rateOf(m.id);return `<div class="two" style="grid-template-columns:minmax(0,1fr) 120px;align-items:end;border-bottom:1px solid var(--line);padding:6px 0"><div><b>${esc(m.emoji)} ${esc(m.name)}</b><div class="meta">Täysi viikko ${num(mx)} p × ${r.toLocaleString('fi-FI',{maximumFractionDigits:2})} snt = <b>${eur(mx*r)}</b></div></div><label class="f" style="margin:0">Viikkoraha €<input type="number" name="w_${esc(m.id)}" min="0" step="0.5" value="${m.weekly??(mx?Math.round(mx*r/50)/2:'')}" inputmode="decimal"></label></div>`}).join('')}
-  <button class="btn" style="margin-top:12px">Tallenna viikkorahat</button>
-  <p class="hint">Jos lisäät tai poistat tehtäviä, pisteen arvo mukautuu niin, että viikkoraha pysyy samana. Jo ansaitut rahat eivät muutu.</p></form></div>`}
+  return `<div class="card" style="margin-top:12px"><h3>Viikkoraha lapsittain</h3><p class="meta" style="margin:4px 0 8px">Tehtävät antavat kaikille saman verran pisteitä. Valitse jokaiselle lapselle, määrätäänkö <b>viikkoraha</b> (pisteen arvo mukautuu tehtäviin) vai <b>kiinteä pisteen arvo</b> (viikkoraha määräytyy tehdyistä pisteistä). Lisätehtävät tulevat aina päälle.</p>
+  <form data-f="sizing">${ks.map(m=>{const mx=weekMax(m.id),r=rateOf(m.id),fx=m.rateMode==='fixed';const wv=m.weekly??(mx?Math.round(mx*r/50)/2:'');
+   return `<div style="border-bottom:1px solid var(--line);padding:8px 0"><b>${esc(m.emoji)} ${esc(m.name)}</b><div class="meta">Täysi viikko ${num(mx)} p × ${fmtR(r)} snt = <b>${eur(mx*r)}</b></div>
+   <div class="two" style="grid-template-columns:minmax(0,1fr) 120px;align-items:end;margin-top:6px"><label class="f" style="margin:0">Tapa<select name="mode_${esc(m.id)}" data-modefor="${esc(m.id)}" data-w="${wv}" data-r="${+r.toFixed(3)}"><option value="weekly" ${fx?'':'selected'}>Viikkoraha €</option><option value="fixed" ${fx?'selected':''}>Pisteen arvo snt</option></select></label>
+   <label class="f" style="margin:0"><span id="lb_${esc(m.id)}">${fx?'Senttiä / piste':'€ / viikko'}</span><input type="number" name="v_${esc(m.id)}" min="0" step="${fx?'0.01':'0.5'}" inputmode="decimal" value="${fx?+r.toFixed(3):wv}"></label></div></div>`}).join('')}
+  <button class="btn" style="margin-top:12px">Tallenna</button>
+  <p class="hint">Viikkoraha-tavassa pisteen arvo mukautuu, jos lisäät tai poistat tehtäviä, ja viikkoraha pysyy samana. Kiinteässä tavassa piste on aina saman arvoinen. Jo ansaitut rahat eivät muutu kummassakaan.</p></form></div>`}
 function tasksAdmin(){const g=[['Kotityöt (lapset)',t=>t.kind==='chore'&&t.who.some(id=>M(id)?.role==='child')],['Aikuisten tehtävät',t=>t.kind==='chore'&&!t.who.some(id=>M(id)?.role==='child')],['Lisätehtävät',t=>t.kind==='extra']];
   return `<div class="sec"><h2>Tehtävät</h2><button class="btn" data-a="editTask">+ Uusi tehtävä</button></div>`+g.map(([n,f])=>{const l=S.tasks.filter(f);return `<h2 style="font-size:18px">${n}</h2><div class="list">${l.map(tk=>`<div class="row" ${tk.active===false?'style="opacity:.5"':''}><span class="ico">${esc(tk.emoji)}</span><div class="grow"><div class="ttl">${esc(tk.title)}</div><div class="sub">${schedText(tk)}${tk.remindAt?` · 🔔 ${fmtT(tk.remindAt)}`:''} · ${esc(ptsText(tk))}${perWeek(tk)&&tk.who.some(id=>M(id)?.role==='child')?` · ≈ ${tk.who.map(M).filter(m=>m&&m.role==='child').map(m=>esc(m.name)+' '+eurP(m.id,tk.points*perWeek(tk))).join(', ')}/vko`:''}${tk.kind==='extra'&&tk.who.some(id=>M(id)?.role==='child')?` · ≈ ${tk.who.map(M).filter(m=>m&&m.role==='child').map(m=>esc(m.name)+' '+eurP(m.id,tk.points)).join(', ')} / kerta`:''}${tk.review?'':' · ei tarkastusta'}</div><div class="chips">${tk.who.map(id=>M(id)).filter(Boolean).map(m=>`<span class="chip">${esc(m.emoji)} ${esc(m.name)}</span>`).join('')}</div></div><div class="btns"><button class="btn sm ghost" data-a="editTask" data-id="${esc(tk.id)}">Muokkaa</button></div></div>`).join('')||'<div class="empty">Ei tehtäviä.</div>'}</div>`}).join('')}
 
@@ -919,7 +923,10 @@ const F={
  join(f){const c=f.elements.code.value.trim().toLowerCase().replace(/.*perhe=/,'');(async()=>{try{await joinFamily(c);render();toast('Liitytty perheeseen!')}catch(e){toast('Perhettä ei löytynyt. Tarkista koodi.')}})();return false},
  importNew(f){let o;try{o=JSON.parse(f.elements.j.value);if(!o.members||!o.tasks)throw 0}catch(e){toast('Varmuuskopio ei kelpaa');return false}(async()=>{try{if(cloud)await createFamily(o);else{S=o;save()}render();toast('Tiedot siirretty!')}catch(e){toast('Tallennus epäonnistui. Yritä uudelleen.')}})();return false},
  danger(f){if(f.elements.w.value.trim().toUpperCase()!==WORD){toast(`Kirjoita ${WORD}`);return false}close();DANGER[f.dataset.act](f.dataset.id)},
- sizing(f){const out=[];for(const m of kids()){const v=f.elements['w_'+m.id]?.value;if(v==null)continue;if(v===''){delete m.weekly;continue}m.weekly=Math.max(0,Math.round(+v*100)/100);const mx=weekMax(m.id);out.push(`${m.name}: ${eur(m.weekly*100)}${mx?` (1 p = ${rateOf(m.id).toLocaleString('fi-FI',{maximumFractionDigits:2})} snt)`:''}`)}toast('Tallennettu. '+out.join(', '))},
+ sizing(f){const out=[];for(const m of kids()){const md=f.elements['mode_'+m.id]?.value,v=f.elements['v_'+m.id]?.value;if(!md)continue;
+   if(md==='fixed'){if(v===''||!(+v>0)){toast(`Anna ${m.name}lle pisteen arvo`);return false}m.rateMode='fixed';m.rate=Math.round(+v*1000)/1000}
+   else{m.rateMode='weekly';if(v==='')delete m.weekly;else m.weekly=Math.max(0,Math.round(+v*100)/100)}
+   const mx=weekMax(m.id);out.push(`${m.name}: 1 p = ${fmtR(rateOf(m.id))} snt, täysi viikko ${eur(mx*rateOf(m.id))}`)}toast('Tallennettu. '+out.join(' · '))},
  saveTo(f){const r=S.rewards.find(r=>r.id===f.dataset.r),s=rewardState(r,ui.who),need=Math.max(0,r.cost-s.jar);const p=Math.min(Math.round((+f.elements.amt.value||0)*100),s.w,need);if(p<=0){toast('Ei siirrettävää');return false}jarsOf(ui.who)[r.id]=s.jar+p;close();sfx('cash');confetti();toast(`${eur(p)} säästöön! Possussa nyt ${eur(s.jar+p)}`)},
  remind(f){const tk=T(f.dataset.t),i=inst(f.dataset.t,f.dataset.m,f.dataset.p);const txt=f.elements.txt.value.trim()||`Muista: ${tk.title}`;
   (i.rem=i.rem||[]).push({ts:Date.now(),by:ui.who,text:txt.slice(0,300)});close();sfx('pop');toast(`Muistutus lähetetty: ${M(f.dataset.m).name}`);notify([f.dataset.m],`🔔 Muistutus: ${tk.title}`,txt,'rem-'+tk.id)},
@@ -927,6 +934,7 @@ const F={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const fn=A[b.dataset.a];if(!fn)return;const r=fn(b.dataset,b,e);if(r===false){if(!S)render();return}if(S)save();render()});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,fn=F[f.dataset.f];if(!fn)return;if(fn(f,e)===false)return;save();render()});
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.modefor)return;const id=t.dataset.modefor,f=t.form,i=f.elements['v_'+id],fx=t.value==='fixed';i.value=fx?t.dataset.r:t.dataset.w;i.step=fx?'0.01':'0.5';$('#lb_'+id).textContent=fx?'Senttiä / piste':'€ / viikko'});
 document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset||!t.dataset.pid||!t.files?.[0])return;try{M(t.dataset.pid).photo=await squareImage(t.files[0],256);save();close();render();toast('Profiilikuva vaihdettu!')}catch(err){toast('Kuvaa ei voitu lukea')}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#modal').innerHTML)close()});
 
